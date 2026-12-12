@@ -194,7 +194,7 @@ figure.ph figcaption{position:absolute;left:0;right:0;bottom:0;padding:28px 18px
 .norms{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;margin-top:16px}
 .norms div{border-top:2px solid var(--ink);padding-top:10px}
 .nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}.nums b{display:block;font-size:clamp(36px,5vw,56px);font-weight:300;line-height:1.05;color:var(--yel)}
-.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:14px}.tabs button{flex:none}.tabs .on{background:var(--ink);color:var(--bg)}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:14px}@media(max-width:700px){.tabs{flex-wrap:wrap;overflow:visible}}.tabs button{flex:none}.tabs .on{background:var(--ink);color:var(--bg)}
 .users{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}.users button{text-align:left;display:block;width:100%;padding:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;min-height:44px}.users button:hover{border-color:var(--ink)}
 #who{display:flex;align-items:center;gap:6px;font-size:14px}
 .norms b{font-size:22px;font-weight:500;display:block}
@@ -505,6 +505,18 @@ html,body{overflow-x:clip}
 @media(max-width:700px){.top{padding:10px 16px 8px;gap:8px 10px}.top .logo{margin-right:auto}.top .logo span.lw{display:flex}.top .logo .lm{width:34px;height:34px}.top .lw b{font-size:16px}.top .lw small{font-size:8.5px;letter-spacing:.42em}
 .top .modes{order:5;width:100%;margin-left:0;display:grid;grid-template-columns:repeat(3,1fr)}.top .modes a{justify-content:center;padding:8px 4px;min-height:36px;font-size:13.5px}
 .top #who{font-size:12px;display:flex;align-items:center;gap:8px;max-width:58vw}.top #who small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top .snav{order:6;width:100%}.top #bsel{order:7;width:100%}}
+.mbtn{display:none}
+@media(max-width:1100px){.mbtn{display:flex;flex-direction:column;justify-content:center;gap:5px;width:44px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);cursor:pointer;padding:0 11px;margin-left:4px}.mbtn span{display:block;height:2px;background:var(--nv,#0d2236);border-radius:2px}}
+@media(max-width:700px){.top .modes{display:none}.top{flex-wrap:nowrap}.top #who small{display:none}.top #who{margin-left:auto}.top #bsel{display:none}}
+.mdr{position:fixed;inset:0;z-index:100;background:rgba(8,20,32,.5);display:flex;justify-content:flex-end}.mdr[hidden]{display:none}
+.mdr-p{width:min(340px,88vw);height:100%;overflow:auto;background:#fff;color:#0d2236;padding:16px 18px 28px;box-shadow:-20px 0 40px rgba(0,0,0,.25);animation:mdrin .22s ease-out;box-sizing:border-box}
+@keyframes mdrin{from{transform:translateX(30px);opacity:.4}}
+.mdr-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.mdr-h b{font-size:18px}.mdr-x{width:40px;height:40px;border:1px solid #d5dbe1;border-radius:10px;background:#fff;font-size:24px;line-height:1;cursor:pointer;color:#0d2236}
+.mdr-t{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#6b7785;font-weight:700;margin:16px 0 8px}
+.mdr-a{display:grid;gap:8px}.mdr-a a{display:block;padding:12px 14px;border:1px solid #e1e6eb;border-radius:12px;text-decoration:none;color:#0d2236}.mdr-a a b{display:block;font-size:16px}.mdr-a a span{font-size:13px;color:#6b7785}.mdr-a a.on{background:#0d2236;border-color:#0d2236;color:#fff}.mdr-a a.on span{color:#c6d1dc}
+.mdr-s{display:flex;flex-direction:column}.mdr-s a{padding:12px 2px;border-bottom:1px solid #eef0f2;text-decoration:none;color:#0d2236;font-size:16px}
+.mdr-u{margin-top:20px;padding:14px;border-radius:12px;background:#f5f7f9;display:flex;flex-direction:column;gap:10px;font-size:14px}.mdr-c{display:block;text-align:center;margin-top:22px;text-decoration:none}
+body.mopen{overflow:hidden}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -519,7 +531,9 @@ html,body{overflow-x:clip}
   </nav>
   <select id="bsel" aria-label="Prédio em uso"></select>
   <span id="who"></span>
+  <button type="button" class="mbtn" id="mbtn" aria-label="Abrir menu" aria-expanded="false" aria-controls="mdr"><span></span><span></span><span></span></button>
 </header>
+<div class="mdr" id="mdr" hidden><div class="mdr-p" role="dialog" aria-modal="true" aria-label="Menu"></div></div>
 
 <div id="site">
   <section class="band hero">
@@ -1690,6 +1704,17 @@ function sim(){const v=id=>+$(id).value;const T=v('s_t'),P=v('s_p'),A=v('s_a'),S
  $('simd').innerHTML=docs.map(d=>`<li>${esc(d)}</li>`).join('')||'<li>Nenhum</li>'}
 $('simf').addEventListener('input',sim);$('simf').addEventListener('change',sim);sim();
 window.addEventListener('hashchange',render);
+function mMenu(open){const d=$('mdr'),b=$('mbtn');if(!d)return;if(open===undefined)open=d.hidden;if(open){const se=S.sess;const m=(location.hash.slice(1)||'site').split('-')[0];
+ const secs=[...document.querySelectorAll('#snav a')].map(a=>`<a href="${a.getAttribute('href')}" data-mm="1">${a.textContent}</a>`).join('');
+ d.querySelector('.mdr-p').innerHTML=`<div class="mdr-h"><b>Menu</b><button type="button" class="mdr-x" data-mclose="1" aria-label="Fechar menu">×</button></div>
+ <small class="mdr-t">Acessar</small><div class="mdr-a"><a href="#site" data-mm="1" class="${m==='site'?'on':''}"><b>Site</b><span>Conheça o serviço</span></a><a href="#admin-geral" data-mm="1" class="${m==='admin'?'on':''}"><b>Administração</b><span>Administrador e síndico</span></a><a href="#zelador-avisos" data-mm="1" class="${m==='zelador'?'on':''}"><b>Zelador</b><span>App de campo</span></a></div>
+ ${m==='site'?`<small class="mdr-t">Seções do site</small><nav class="mdr-s">${secs}</nav>`:''}
+ ${se?`<div class="mdr-u"><span>${esc(se.label)}</span><button type="button" class="btn ghost" data-act="logout" data-mclose="1">Sair</button></div>`:`<a class="btn pri mdr-c" href="#contato" data-mm="1">Solicitar vistoria</a>`}`;
+ d.hidden=false;document.body.classList.add('mopen');b.setAttribute('aria-expanded','true')}else{d.hidden=true;document.body.classList.remove('mopen');b&&b.setAttribute('aria-expanded','false')}}
+document.addEventListener('click',e=>{if(e.target.closest('#mbtn')){mMenu();return}const d=$('mdr');if(!d||d.hidden)return;if(e.target===d||e.target.closest('[data-mclose]')||e.target.closest('[data-mm]'))setTimeout(()=>mMenu(false),0)},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')mMenu(false)});
+window.addEventListener('hashchange',()=>mMenu(false));
+
 render();
 }
 </script>
