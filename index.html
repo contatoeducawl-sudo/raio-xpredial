@@ -500,6 +500,11 @@ footer.dark{background:#081420}
 .ftn{gap:8px;font-size:14px}.ftn:last-child{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;gap:8px}.ftn:last-child b{width:100%}.ftn:last-child span{border:1px solid rgba(255,255,255,.14);border-radius:20px;padding:5px 11px;font-size:12.5px}
 .ftid{gap:0;padding:4px 0}.ftid>div{padding:14px 0;border-bottom:1px solid rgba(255,255,255,.07)}.ftid>div:last-child{border:0}.ftid span{font-size:14px;line-height:1.5;word-break:break-word}
 .ftc{flex-direction:column;gap:6px;font-size:12px;line-height:1.5;text-align:center;padding:18px 20px 26px}}
+@media(max-width:900px){.fq-l,.t3w #tcap{position:static!important;top:auto}.faq{display:flex;flex-direction:column;gap:0}.fq-l{display:contents}.fq-l>*{order:0}.fq-r{order:1;margin-top:18px}.fq-c{order:2;margin-top:18px}}
+html,body{overflow-x:clip}
+@media(max-width:700px){.top{padding:10px 16px 8px;gap:8px 10px}.top .logo{margin-right:auto}.top .logo span.lw{display:flex}.top .logo .lm{width:34px;height:34px}.top .lw b{font-size:16px}.top .lw small{font-size:8.5px;letter-spacing:.42em}
+.top .modes{order:5;width:100%;margin-left:0;display:grid;grid-template-columns:repeat(3,1fr)}.top .modes a{justify-content:center;padding:8px 4px;min-height:36px;font-size:13.5px}
+.top #who{font-size:12px;display:flex;align-items:center;gap:8px;max-width:58vw}.top #who small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top .snav{order:6;width:100%}.top #bsel{order:7;width:100%}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
