@@ -158,7 +158,7 @@ figure.ph figcaption{position:absolute;left:0;right:0;bottom:0;padding:28px 18px
 .cfg li::before{content:counter(cf);position:absolute;left:14px;top:12px;width:26px;height:26px;border-radius:13px;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:700;font-size:13px}
 .cfg li.done::before{content:"✓";background:var(--ok);color:#fff}.cfg li.todo::before{background:#ffe600;color:#111}
 .cfg b{display:block}.cfg small{display:block;color:var(--mut);margin:2px 0 6px}
-.tower.zone{background:#fff;padding:14px}.tower.zone text{font:500 9px "Hanken Grotesk",sans-serif;fill:#2a2a2a}.tower.zone text.rl{font-weight:700;font-size:8.5px;letter-spacing:.08em}.tower.zone text.rl.big{font-size:11px;letter-spacing:.12em}.tower.zone text.ra{font-size:7.5px;fill:#777}.zone text.rn{font-size:10px;font-weight:600;fill:#222}.zone text.lg{font-size:8.5px;fill:#333}.zone .lgn{font-weight:700}.zone text.lgt{font-size:8px;font-weight:700;letter-spacing:.14em;fill:#111}.tower.zone text.dm{font-size:7.5px;fill:#555;letter-spacing:.04em}.tower.zone text.ax{font-size:8px;font-weight:700;fill:#444}.tower.zone text.tt{font-size:15px;font-weight:600;fill:#111}.tower.zone text.ts{font-size:7.5px;letter-spacing:.1em;fill:#666}.mk circle{stroke-width:2.5}
+.tower.zone{background:#fff;padding:14px}.tower.zone text{font:500 9px "Hanken Grotesk",sans-serif;fill:#2a2a2a}.tower.zone text.rl{font-weight:700;font-size:8.5px;letter-spacing:.08em}.tower.zone text.rl.big{font-size:11px;letter-spacing:.12em}.tower.zone text.ra{font-size:7.5px;fill:#777}.zone text.rn{font-size:10px;font-weight:600;fill:#222;paint-order:stroke;stroke:#fff;stroke-width:3px}.zone text.lg{font-size:8.5px;fill:#333}.zone .lgn{font-weight:700}.zone text.lgt{font-size:8px;font-weight:700;letter-spacing:.14em;fill:#111}.tower.zone text.dm{font-size:7.5px;fill:#555;letter-spacing:.04em}.tower.zone text.ax{font-size:8px;font-weight:700;fill:#444}.tower.zone text.tt{font-size:15px;font-weight:600;fill:#111}.tower.zone text.ts{font-size:7.5px;letter-spacing:.1em;fill:#666}.mk circle{stroke-width:2.5}
 .xr{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:20px;align-items:start}@media(max-width:900px){.xr{grid-template-columns:minmax(0,1fr)}}
 .tower .ld{stroke:var(--ink);stroke-width:1;fill:none}
 .con{background:var(--con)}
@@ -1156,43 +1156,43 @@ pts:[[331,212,'incendio','Escada de emergência pressurizada'],[371,262,'incendi
  return s},
 pts:[[165,105,'piscina','Piscina adulto'],[119,248,'piscina','Piscina infantil'],[97,350,'piscina','Casa de máquinas da piscina'],[210,260,'areas','Playground'],[340,200,'areas','Salão de festas'],[261,171,'ar','Ar-condicionado do salão'],[470,200,'areas','Academia'],[320,268,'cftv','Portaria e central de CFTV'],[492,267,'elev','Hall dos elevadores'],[380,395,'acess','Plataforma e rampa acessível'],[352,452,'portoes','Portão de pedestres e clausura'],[670,450,'portoes','Portão da garagem'],[645,180,'garagem','Rampa da garagem'],[632,397,'gas','Abrigo de gás'],[687,397,'lixo','Abrigo de resíduos'],[573,411,'eletrica','Entrada de energia e medição'],[250,431,'incendio','Registro de recalque dos bombeiros'],[40,240,'cftv','Cerca elétrica e câmeras do perímetro']]},
 {id:'sub',n:'Subsolos',ds:'Planta do subsolo: vagas, casa de bombas, reservatório inferior, gerador, subestação, exaustão e drenagem.',body:()=>{let s='';
+ const zW=(x,y,w,h)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#1d1d1b"/>`;
+ const N=(x,y,t)=>`<text class="rn" x="${x}" y="${y}" text-anchor="middle">${t}</text>`;
+ const T=(x,y,t)=>`<text class="rl" x="${x}" y="${y}" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px">${t}</text>`;
  const X=[70,230,400,570,730],Y=[50,250,460];
- s+=`<rect x="46" y="26" width="708" height="458" fill="url(#zearth)"/>`;X.forEach((x,i)=>s+=zAx(x,40,470,'ABCDE'[i]));Y.forEach((y,i)=>s+=zAxH(y,40,760,String(i+1)));
- s+=zFill(70,50,660,410,'conc');
- s+=zW(58,38,684,12)+zW(58,460,684,12)+zW(58,38,12,434)+zW(730,38,12,434);
- // colunas
- X.forEach(x=>[50,150,250,355,460].forEach(y=>{if(x>70&&x<730&&y>50&&y<460)s+=zCol(x,y,12)}));
- // casa de bombas e reservatório
- s+=zW(70,180,150,5)+zW(215,50,5,135)+zGap(215,140,5,26)+zDoor(220,140,26,0,90);
- s+=[[110,95],[150,95]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="13" fill="#fff" stroke="${ZK}" stroke-width=".9"/><path d="M${x-5} ${y-6}l10 6l-10 6z" fill="none" stroke="#2e6db0" stroke-width=".9"/><rect x="${x-14}" y="${y+16}" width="28" height="6" fill="#fff" stroke="${ZL}" stroke-width=".6"/>`).join('');
- s+=`<circle cx="190" cy="70" r="13" fill="#fff" stroke="#b8251a" stroke-width="1.2"/><path d="M185 64l10 6l-10 6z" fill="none" stroke="#b8251a" stroke-width=".9"/><rect x="84" y="140" width="40" height="28" fill="#fff" stroke="${ZK}" stroke-width=".8"/><path d="M88 146h32M88 152h32M88 158h20" stroke="${ZL}" stroke-width=".5"/>`+zRoom(150,140,'CASA DE BOMBAS');
- s+=`<path d="M123 95H215M163 95V60H215" fill="none" stroke="#2e6db0" stroke-width="1.6"/><path d="M203 70H215" stroke="#b8251a" stroke-width="1.6"/>`;
- s+=zW(70,190,150,8)+zW(70,330,150,8)+zW(212,190,8,148)+zW(141,198,6,132)+zFill(78,198,63,132,'water')+zFill(147,198,65,132,'water')+zRoom(145,270,'RESERVATÓRIO INFERIOR','2 × 120 m³');
- // gerador
- s+=zW(70,380,140,5)+zW(205,380,5,80)+zGap(205,400,5,26)+zDoor(210,400,26,0,90);
- s+=`<rect x="84" y="398" width="90" height="40" rx="3" fill="#fff" stroke="${ZK}" stroke-width=".9"/><path d="M96 404v28M106 404v28M116 404v28" stroke="${ZL}" stroke-width=".6"/><circle cx="152" cy="418" r="11" fill="none" stroke="${ZK}" stroke-width=".7"/><rect x="180" y="400" width="18" height="36" rx="4" fill="#fff" stroke="#c77b12" stroke-width=".9"/>`+zRoom(140,452,'GERADOR 250 kVA');
- // subestação
- s+=zW(620,190,110,5)+zW(620,190,5,130)+zW(620,315,110,5)+zGap(620,270,5,26)+zDoor(620,270,26,180,90);
- s+=[0,1,2].map(i=>`<rect x="${640+i*26}" y="214" width="20" height="40" fill="#fff" stroke="${ZK}" stroke-width=".8"/><path d="M${650+i*26} 220l-4 9h6l-4 9" fill="none" stroke="#c77b12" stroke-width=".9"/>`).join('')+zRoom(675,290,'SUBESTAÇÃO');
- // núcleo
- s+=zW(355,180,90,6)+zW(355,180,6,150)+zW(439,180,6,150)+zW(355,324,90,6)+zElev(363,188,36,40)+zElev(403,188,34,40)+zStair(363,240,74,76,10,true)+zGap(380,324,40,6)+zDoor(380,330,22,90,0);
- // vagas
- const st=(x,y,w,h,n,v,cs)=>{let r='';for(let i=0;i<n;i++){const xx=v?x:x+i*w,yy=v?y+i*h:y;const occ=(i+cs)%3!==1&&i+cs!==120;r+=`<rect x="${xx}" y="${yy}" width="${w}" height="${h}" fill="none" stroke="${ZG}" stroke-width=".7"/>${occ?'':`<text class="dm" x="${xx+w/2}" y="${yy+h/2+3}" text-anchor="middle">${cs+i}</text>`}`;if(occ)r+=zCarT(xx+(v?6:w/2-10),yy+(v?h/2-10:6),!v)}return r};
- s+=st(240,52,30,56,9,false,101)+st(240,402,30,56,9,false,120);
- s+=`<rect x="250" y="402" width="30" height="56" fill="#e7eef7" stroke="#2e6db0" stroke-width=".8"/><circle cx="265" cy="430" r="7" fill="none" stroke="#2e6db0"/><text class="dm" x="265" y="433" text-anchor="middle" style="fill:#2e6db0">PCD</text>`;
- // circulação
- s+=zArrow(280,150,520,150)+zArrow(520,360,280,360)+zArrow(560,170,560,330)+zArrow(240,330,240,170);
- // rampa
- s+=`<rect x="640" y="56" width="84" height="120" fill="#fff" stroke="${ZK}" stroke-width=".8"/>`+Array.from({length:6},(_,i)=>`<path d="M640 ${72+i*18}h84" stroke="${ZG}" stroke-width=".5"/>`).join('')+zArrow(682,165,682,66)+`<text class="dm" x="682" y="190" text-anchor="middle">RAMPA</text>`;
- // exaustores, CO, drenagem, hidrante, sprinklers
- s+=[[520,56],[300,454]].map(([x,y])=>`<rect x="${x-14}" y="${y-8}" width="28" height="16" fill="#fff" stroke="${ZK}" stroke-width=".8"/><circle cx="${x}" cy="${y}" r="6" fill="none" stroke="${ZK}" stroke-width=".6"/>`).join('');
- s+=[[300,225],[520,280],[470,410]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="5" fill="#fff" stroke="${ZK}" stroke-width=".8"/><text class="dm" x="${x}" y="${y+2.5}" text-anchor="middle" style="font-size:5px">CO</text>`).join('');
- s+=`<rect x="570" y="290" width="34" height="34" fill="url(#zwater)" stroke="${ZK}" stroke-width="1"/><circle cx="587" cy="307" r="7" fill="#fff" stroke="${ZK}" stroke-width=".7"/>`+[[280,312],[480,312],[340,312]].map(([x,y])=>`<rect x="${x-14}" y="${y-3}" width="28" height="6" fill="#fff" stroke="${ZK}" stroke-width=".6"/><path d="M${x-10} ${y-3}v6M${x-4} ${y-3}v6M${x+2} ${y-3}v6M${x+8} ${y-3}v6" stroke="${ZG}" stroke-width=".4"/>`).join('');
- s+=`<rect x="447" y="232" width="18" height="16" fill="#fff" stroke="#b8251a" stroke-width="1.1"/><path d="M450 240h12" stroke="#b8251a"/>`;
- for(let x=270;x<620;x+=50)for(let y=90;y<440;y+=50)s+=`<circle cx="${x}" cy="${y}" r="1.6" fill="#b8251a" opacity=".55"/>`;
+ X.forEach((x,i)=>s+=zAx(x,32,470,'ABCDE'[i]));Y.forEach((y,i)=>s+=zAxH(y,40,760,String(i+1)));
+ s+=`<rect x="70" y="50" width="660" height="410" fill="#f7f6f2"/>`;
+ s+=zW(62,42,676,8)+zW(62,460,676,8)+zW(62,42,8,426)+zW(730,42,8,426);
+ // pilares
+ [[230,150],[570,150],[230,355],[570,355],[400,108],[400,402]].forEach(([x,y])=>s+=`<rect x="${x-6}" y="${y-6}" width="12" height="12" fill="#1d1d1b"/>`);
+ // 01 casa de bombas
+ s+=`<rect x="70" y="50" width="145" height="130" fill="#ecebe6"/>`+zW(70,178,150,4)+zW(215,50,4,132)+zGap(215,140,4,26)+zDoor(219,140,26,0,90)+T(142,152,'CASA DE BOMBAS');
+ // 02 reservatório inferior (2 células)
+ s+=`<rect x="70" y="190" width="150" height="148" fill="#dfe9f3"/>`+zW(70,190,150,6)+zW(70,332,150,6)+zW(214,190,6,148)+zW(141,196,5,136)+T(145,314,'RESERVATÓRIO INFERIOR');
+ // 03 gerador
+ s+=`<rect x="70" y="380" width="140" height="80" fill="#ecebe6"/>`+zW(70,378,140,4)+zW(206,378,4,82)+zGap(206,400,4,26)+zDoor(210,400,26,0,90)+T(150,447,'GERADOR');
+ // 04 subestação
+ s+=`<rect x="620" y="190" width="110" height="130" fill="#ecebe6"/>`+zW(618,188,112,4)+zW(618,188,4,134)+zW(618,318,112,4)+zGap(618,270,4,26)+zDoor(618,270,26,180,90)+T(675,296,'SUBESTAÇÃO');
+ // 05 núcleo: escada e elevadores
+ s+=`<rect x="355" y="180" width="90" height="150" fill="#fff"/>`+zW(353,178,94,5)+zW(353,178,5,152)+zW(442,178,5,152)+zW(353,326,94,5)+zElev(361,186,36,40)+zElev(402,186,36,40)+zStair(361,238,78,82,10,true)+zGap(380,326,40,5)+zDoor(380,331,22,90,0);
+ // 06 rampa
+ s+=`<rect x="640" y="56" width="84" height="120" fill="#fff" stroke="#1d1d1b" stroke-width="1"/>`+Array.from({length:6},(_,i)=>`<path d="M640 ${72+i*18}h84" stroke="${ZG}" stroke-width=".5"/>`).join('')+zArrow(682,166,682,66)+T(682,124,'RAMPA');
+ // 07 poço de drenagem
+ s+=`<rect x="674" y="414" width="34" height="34" fill="#dfe9f3" stroke="#1d1d1b" stroke-width="1.2"/>`+`<text class="rl" x="666" y="434" text-anchor="end">POÇO DE DRENAGEM</text>`;
+ // vagas numeradas (2,50 × 5,00 m), sem carros
+ const st=(x,y,w,h,n,c0)=>{let r='';for(let i=0;i<n;i++){const xx=x+i*w;r+=`<rect x="${xx}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#8a8a85" stroke-width=".8"/><text class="dm" x="${xx+w/2}" y="${y+h/2+3}" text-anchor="middle">${c0+i}</text>`}return r};
+ s+=st(240,52,30,56,9,101)+st(470,186,30,56,4,110)+st(470,242,30,56,4,114)+st(240,402,30,56,9,118);
+ s+=`<rect x="240" y="402" width="30" height="56" fill="#dfe9f3" stroke="#2e6db0" stroke-width="1"/><text class="dm" x="255" y="421" text-anchor="middle" style="fill:#2e6db0;font-weight:700">PCD</text>`;
+ // circulação de veículos
+ s+=zArrow(280,140,600,140)+zArrow(600,365,280,365)+zArrow(605,160,605,345)+zArrow(240,345,240,160);
+ // exaustores, sensores de CO, grelhas, hidrante
+ s+=[[540,60],[600,448]].map(([x,y])=>`<rect x="${x-12}" y="${y-7}" width="24" height="14" fill="#fff" stroke="#1d1d1b" stroke-width=".8"/><circle cx="${x}" cy="${y}" r="5" fill="none" stroke="#1d1d1b" stroke-width=".6"/>`).join('');
+ s+=[[300,225],[540,350],[470,380]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="5" fill="#fff" stroke="#1d1d1b" stroke-width=".8"/><text class="dm" x="${x}" y="${y+2}" text-anchor="middle" style="font-size:5px">CO</text>`).join('');
+ s+=[[290,312],[520,312]].map(([x,y])=>`<rect x="${x-14}" y="${y-3}" width="28" height="6" fill="#fff" stroke="#1d1d1b" stroke-width=".6"/><path d="M${x-10} ${y-3}v6M${x-4} ${y-3}v6M${x+2} ${y-3}v6M${x+8} ${y-3}v6" stroke="${ZG}" stroke-width=".4"/>`).join('');
+ s+=`<rect x="334" y="232" width="17" height="15" fill="#fff" stroke="#b8251a" stroke-width="1.1"/><path d="M337 239.5h11" stroke="#b8251a"/>`;
  s+=zDim(70,484,400,484,'33,00')+zDim(400,484,730,484,'33,00');
  return s},
-pts:[[130,95,'bombas','Bombas de recalque e painel'],[190,70,'incendio','Bomba de incêndio'],[145,240,'reserv','Reservatório inferior'],[128,418,'gerador','Gerador e tanque de diesel'],[675,234,'eletrica','Subestação e quadro geral'],[520,56,'garagem','Exaustores da garagem'],[300,225,'garagem','Sensores de monóxido de carbono'],[587,307,'drenagem','Poço de drenagem e bombas submersas'],[340,312,'drenagem','Grelhas e caixas de areia'],[456,240,'incendio','Hidrante e extintor'],[400,208,'elev','Poço dos elevadores e escada'],[570,120,'incendio','Sprinklers'],[265,415,'acess','Vaga PCD e rota acessível'],[400,150,'garagem','Sinalização e demarcação']]}
+pts:[[130,95,'bombas','Bombas de recalque e painel'],[185,70,'incendio','Bomba de incêndio'],[110,264,'reserv','Reservatório inferior'],[128,418,'gerador','Gerador e tanque de diesel'],[675,234,'eletrica','Subestação e quadro geral'],[540,60,'garagem','Exaustores da garagem'],[300,225,'garagem','Sensores de monóxido de carbono'],[691,431,'drenagem','Poço de drenagem e bombas submersas'],[290,312,'drenagem','Grelhas e caixas de areia'],[342,240,'incendio','Hidrante e extintor'],[400,206,'elev','Poço dos elevadores e escada'],[560,120,'incendio','Sprinklers'],[255,440,'acess','Vaga PCD e rota acessível'],[400,140,'garagem','Sinalização e demarcação']]}
 ];
 const ZTITLE={cob:['Planta de cobertura','A-04'],tipo:['Planta do pavimento-tipo','A-03'],terreo:['Implantação · térreo e lazer','A-02'],sub:['Planta do subsolo','A-01']};
 function zfine(z,svgBody,pre){const [tt,sh]=ZTITLE[z.id];
