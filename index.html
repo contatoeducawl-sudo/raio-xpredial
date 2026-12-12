@@ -495,6 +495,11 @@ footer.dark{background:#081420}
 .p2d{margin:4px 0 0;color:#33414f}.p2s{display:flex;gap:16px;margin-top:20px}.p2s span{flex:1;border-top:1px solid #9aa4ae;padding-top:3px;font-size:8.5px;color:#6b7785}
 .p2ft{margin-top:10px;padding-top:6px;border-top:1px solid #eef0f2;font-size:8px;color:#9aa4ae;text-align:right}
 @media(max-width:600px){.pg2{width:270px}}
+.sft .in{box-sizing:border-box;padding-left:clamp(20px,5vw,40px);padding-right:clamp(20px,5vw,40px)}.sft .logo span.lw{display:flex}
+@media(max-width:700px){.sft{padding-top:40px}.ftg{grid-template-columns:1fr 1fr;gap:28px 20px;padding-bottom:28px}.ftb{grid-column:1/-1}.ftb p{font-size:14px;margin-top:12px}
+.ftn{gap:8px;font-size:14px}.ftn:last-child{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;gap:8px}.ftn:last-child b{width:100%}.ftn:last-child span{border:1px solid rgba(255,255,255,.14);border-radius:20px;padding:5px 11px;font-size:12.5px}
+.ftid{gap:0;padding:4px 0}.ftid>div{padding:14px 0;border-bottom:1px solid rgba(255,255,255,.07)}.ftid>div:last-child{border:0}.ftid span{font-size:14px;line-height:1.5;word-break:break-word}
+.ftc{flex-direction:column;gap:6px;font-size:12px;line-height:1.5;text-align:center;padding:18px 20px 26px}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -687,7 +692,7 @@ footer.dark{background:#081420}
     </div>
     <div class="in ftid">
       <div><small>Razão social</small><span>EDUCA WL LTDA · CNPJ 70.294.051/0001-59</span></div>
-      <div><small>Sede</small><span>Rua Bolívia, 88, Jardim América, Tupã/SP, CEP 17605-310</span></div>
+      <div><small>Sede</small><span>Rua Bolívia, 88, Jardim América, Tupã/SP, <span style="white-space:nowrap">CEP 17605-310</span></span></div>
       <div><small>Atendimento</small><span><a href="mailto:contato.educa.wl@gmail.com">contato.educa.wl@gmail.com</a> · resposta em até 5 dias úteis</span></div>
     </div>
     <div class="in ftc"><span>© 2026 EDUCA WL LTDA. Raio-X Predial é um software desenvolvido pela EDUCA WL LTDA. Todos os direitos reservados.</span><span>Telas e dados do painel são ilustrativos.</span></div>
