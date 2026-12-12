@@ -513,6 +513,30 @@ footer.dark{background:#081420}
 .plan ul{padding-left:18px;margin:8px 0 18px;flex:1;color:#33414f;line-height:1.7}.plan .btn{text-align:center;text-decoration:none}
 .plan.hi{border:2px solid #0d2236;box-shadow:0 20px 40px rgba(13,34,54,.12)}.ptag{position:absolute;top:-12px;left:24px;background:#ffe600;color:#0d2236;font-size:12px;font-weight:700;padding:3px 10px;border-radius:20px}
 @media(max-width:900px){.plans{grid-template-columns:1fr}}
+/* agenda */
+.cnav{display:flex;align-items:center;gap:8px}.cnav b{min-width:9em;text-align:center;font-size:18px}.cnav .btn{min-width:40px;font-size:18px;line-height:1}
+.cbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin:0 0 14px}
+.seg{display:inline-flex;background:light-dark(#e8edf2,#262626);border-radius:10px;padding:3px;gap:2px;flex-wrap:wrap}.seg button{font:inherit;font-size:14px;font-weight:600;border:0;background:none;color:var(--mut);padding:8px 14px;border-radius:8px;cursor:pointer;min-height:38px}.seg button.on{background:light-dark(#fff,#0d2236);color:light-dark(#0d2236,#fff);box-shadow:0 1px 3px rgba(13,34,54,.15)}
+.clg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut);font-weight:500}.clg span{display:flex;align-items:center;gap:6px}.clg i{width:10px;height:10px;border-radius:3px}
+.clg i.r,.cal2 em.r,.cday li.r{--c:#d13b30}.clg i.v,.cal2 em.v,.cday li.v{--c:#8a3ffc}.clg i.o,.cal2 em.o,.cday li.o{--c:#e8a21a}.clg i.e,.cal2 em.e,.cday li.e{--c:#2f6fd1}.clg i.z,.cal2 em.z,.cday li.z{--c:#8a96a3}.clg i{background:var(--c)}
+.cwrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+.cal2{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;min-width:600px}
+.cal2 .hd{background:light-dark(#0d2236,#0d2236);color:#fff;font-size:12.5px;font-weight:700;padding:9px 10px;text-transform:capitalize}.cal2 .hd.wk{background:#17344f}
+.cal2 .cd{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:3px;background:light-dark(#fff,#1c1c1b);min-height:104px;padding:7px 7px 8px;cursor:pointer;font-size:12px;min-width:0}
+.cal2 .cd.wk{background:light-dark(#fafbfc,#1f1f1e)}.cal2 .cd.off{background:light-dark(#f1f3f5,#181818)}.cal2 .cd.off b,.cal2 .cd.off em{opacity:.55}
+.cal2 .cd:hover{background:light-dark(#f2f6fa,#232323)}.cal2 .cd:focus-visible{outline:2px solid #0d2236;outline-offset:-2px}
+.cal2 .cd.sel{box-shadow:inset 0 0 0 2px #0d2236}
+.cal2 .cd b{font-size:13px;font-weight:700;width:26px;height:26px;display:grid;place-items:center;border-radius:50%;margin-bottom:2px}.cal2 .cd.td b{background:var(--yel);color:#0d2236}
+.cal2 em{display:block;font-style:normal;font-size:11.5px;font-weight:500;line-height:1.3;padding:3px 6px;border-radius:5px;border-left:3px solid var(--c);background:color-mix(in srgb,var(--c) 12%,transparent);color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal2 em.r{background:var(--c);color:#fff}
+.cal2 small{font-size:11.5px;font-weight:700;color:light-dark(#2f5f9e,#9cc0f2);padding-left:4px}
+.cday{position:sticky;top:84px;background:light-dark(#fff,#1c1c1b);border:1px solid var(--line);border-radius:12px;padding:16px;max-height:calc(100vh - 110px);overflow:auto}
+.cday h2{font-size:20px;margin:0 0 12px}.cday h2 small{display:block;font-size:13px;font-weight:500;color:var(--mut);text-transform:none}
+.cday ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}.cday li{border:1px solid var(--line);border-left:4px solid var(--c);border-radius:8px;padding:10px 10px 10px 12px;display:grid;gap:3px}
+.cday li b{font-size:14px;line-height:1.35}.cday li small{font-size:12.5px;color:var(--mut)}.cday li .lk{justify-self:start;margin-top:6px;font-size:13px;font-weight:600;border:1px solid light-dark(#b9c3cc,#555);border-radius:8px;padding:5px 10px;text-decoration:none;color:light-dark(#0d2236,#fff)}.cday li .lk:hover{border-color:#0d2236}
+@media(max-width:1100px){.cwrap{grid-template-columns:minmax(0,1fr)}.cday{position:static;max-height:none}}
+@media(max-width:700px){.cal2{min-width:0}.cal2 .cd{min-height:58px;padding:4px;flex-flow:row wrap;justify-content:center;align-content:flex-start;gap:3px}.cal2 .cd b{width:24px;height:24px;flex:0 0 24px;display:grid;place-items:center;margin:0 calc((100% - 24px)/2) 2px;border-radius:50%}.cal2 em{font-size:0;padding:0;width:8px;height:8px;border-radius:50%;border:0;background:var(--c)}.cal2 .cd em{display:inline-block}.cal2 small{font-size:10px;padding:0}.cal2 .hd{padding:7px 4px;text-align:center}}
+
 /* painel administrativo: organização e contraste */
 :root{--mut:light-dark(#4b525a,#b3b9bf);--line:light-dark(#d3d9df,#40403c)}
 .adm{background:light-dark(#f4f6f8,#141414)}
@@ -977,17 +1001,23 @@ function geral(b){
  <div class="card"><h2>Próximas manutenções, 15 dias</h2><p class="mut">Os mesmos avisos aparecem no app do zelador, para ele acompanhar as visitas das empresas.</p>${table([['Atividade',p=>`${esc(p.ativ)}<small>${esc(sisN(b,p.sis))}</small>`],['Responsável',p=>esc(p.resp)],['Data prevista',p=>br(p.prox)],['Situação',p=>chip(p.t,p.k)],['',p=>`<div class="acts">${btn('plan-os',p.id,'Gerar OS')}${btn('plan-done',p.id,'Registrar execução')}</div>`]],nx)}</div>
  ${xray(b)}`}
 
-function agenda(b){const base=new Date();base.setDate(1);base.setMonth(base.getMonth()+ui.cal);const y=base.getFullYear(),m=base.getMonth();
+const MESF=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+function agenda(b){const base=new Date();base.setDate(1);base.setMonth(base.getMonth()+ui.cal);const y=base.getFullYear(),m=base.getMonth();const fl=ui.calf||'emp';
  const first=new Date(y,m,1),start=new Date(first);start.setDate(1-((first.getDay()+6)%7));
  const ev={};const put=(d,o)=>{(ev[d]=ev[d]||[]).push(o)};
- b.plano.forEach(p=>{const s=pst(p);if(!s.prox)return;let d=s.prox;if(s.d<0)d=today();for(let i=0;i<40&&parse(d)<new Date(y,m+1,7);i++){put(d,{t:p.ativ,k:s.d<0&&i===0?'r':p.resp==='Zelador'?'':'e'});d=add(d,+p.freq)}});
- b.os.forEach(o=>{if(o.status!=='Concluída'&&o.prazo)put(o.prazo,{t:o.num+' '+o.titulo,k:'r'})});
- b.docs.forEach(x=>{if(x.validade)put(x.validade,{t:'Vence: '+x.tipo,k:'r'})});
- const cells=[];for(let i=0;i<42;i++){const d=new Date(start);d.setDate(start.getDate()+i);const k=fmt(d),es=ev[k]||[];cells.push(`<div class="${d.getMonth()!==m?'off':''} ${k===today()?'td':''}"><b>${d.getDate()}</b>${es.slice(0,3).map(e=>`<em class="${e.k}" title="${esc(e.t)}">${esc(e.t)}</em>`).join('')}${es.length>3?`<small>+${es.length-3}</small>`:''}</div>`)}
- return `<div class="ph"><div><h1>Agenda de manutenção</h1><p class="mut">Preventivas previstas, prazos de OS e vencimentos de laudos.</p></div><div class="acts"><button class="btn sm ghost" data-act="cal" data-id="-1" aria-label="Mês anterior">Anterior</button><b style="align-self:center;min-width:9em;text-align:center">${MES[m]} de ${y}</b><button class="btn sm ghost" data-act="cal" data-id="1" aria-label="Próximo mês">Próximo</button></div></div>
- <div class="tw"><div class="cal" style="min-width:560px">${['seg','ter','qua','qui','sex','sáb','dom'].map(d=>`<div class="hd">${d}</div>`).join('')}${cells.join('')}</div></div>
- <p class="note">Cinza: rotina do zelador. Azul: visita de empresa. Vermelho: atrasado, prazo ou vencimento.</p>`}
-
+ b.plano.forEach(p=>{const s=pst(p);if(!s.prox)return;const z=p.resp==='Zelador';let d=s.prox;if(s.d<0)d=today();for(let i=0;i<40&&parse(d)<new Date(y,m+1,7);i++){const late=s.d<0&&i===0;if(fl==='all'||late||(fl==='emp'?!z:z))put(d,{t:p.ativ,s:sisN(b,p.sis),r:p.resp,k:late?'r':z?'z':'e',id:p.id,a:'plan-done'});d=add(d,+p.freq)}});
+ if(fl!=='zel'){b.os.forEach(o=>{if(o.status!=='Concluída'&&o.prazo)put(o.prazo,{t:o.num+' · '+o.titulo,s:sisN(b,o.sis),r:o.resp,k:dd(o.prazo)<0?'r':'o',id:o.id,a:'os-edit'})});
+ b.docs.forEach(x=>{if(x.validade)put(x.validade,{t:'Vence: '+x.tipo,s:catOf(x.cat).n,r:x.forn||'Documento',k:'v',id:x.id,a:'doc-renew'})})}
+ const ord={r:0,v:1,o:2,e:3,z:4};Object.values(ev).forEach(l=>l.sort((a,c)=>ord[a.k]-ord[c.k]));
+ const sel=ui.cday&&ui.cday.slice(0,7)===`${y}-${pad(m+1)}`?ui.cday:(ui.cal?fmt(first):today());const se=ev[sel]||[];
+ const cells=[];for(let i=0;i<42;i++){const d=new Date(start);d.setDate(start.getDate()+i);const k=fmt(d),es=ev[k]||[],wk=d.getDay()===0||d.getDay()===6;
+  cells.push(`<button type="button" class="cd${d.getMonth()!==m?' off':''}${k===today()?' td':''}${k===sel?' sel':''}${wk?' wk':''}" data-act="cday" data-id="${k}" aria-label="${d.getDate()} de ${MES[d.getMonth()]}, ${es.length} itens"><b>${d.getDate()}</b>${es.slice(0,2).map(e=>`<em class="${e.k}">${esc(e.t)}</em>`).join('')}${es.length>2?`<small>+${es.length-2} ${es.length-2>1?'itens':'item'}</small>`:''}</button>`)}
+ const LG=[['r','Atrasado'],['v','Vencimento de laudo'],['o','Prazo de OS'],['e','Visita de empresa'],['z','Rotina do zelador']];
+ const sd=parse(sel);const AL={'plan-done':'Registrar execução','os-edit':'Abrir OS','doc-renew':'Renovar'};
+ return `<div class="ph"><div><h1>Agenda de manutenção</h1><p class="mut">Preventivas previstas, prazos de OS e vencimentos de laudos.</p></div><div class="cnav"><button class="btn sm ghost" data-act="cal" data-id="-1" aria-label="Mês anterior">‹</button><b>${MESF[m]} de ${y}</b><button class="btn sm ghost" data-act="cal" data-id="1" aria-label="Próximo mês">›</button>${ui.cal?`<button class="btn sm ghost" data-act="cal" data-id="0">Hoje</button>`:''}</div></div>
+ <div class="cbar"><div class="seg" role="tablist" aria-label="Mostrar">${[['emp','Empresas, OS e laudos'],['zel','Rotinas do zelador'],['all','Tudo']].map(([k,l])=>`<button type="button" role="tab" aria-selected="${fl===k}" class="${fl===k?'on':''}" data-act="calf" data-id="${k}">${l}</button>`).join('')}</div><div class="clg">${LG.map(([k,l])=>`<span><i class="${k}"></i>${l}</span>`).join('')}</div></div>
+ <div class="cwrap"><div class="tw"><div class="cal2">${['seg','ter','qua','qui','sex','sáb','dom'].map((d,i)=>`<div class="hd${i>4?' wk':''}">${d}</div>`).join('')}${cells.join('')}</div></div>
+ <aside class="cday"><h2>${sd.getDate()} de ${MESF[sd.getMonth()].toLowerCase()}<small>${['domingo','segunda','terça','quarta','quinta','sexta','sábado'][sd.getDay()]}${sel===today()?' · hoje':''}</small></h2>${se.length?`<ul>${se.map(e=>`<li class="${e.k}"><b>${esc(e.t)}</b><small>${esc(e.s)} · ${esc(e.r)}</small>${btn(e.a,e.id,AL[e.a])}</li>`).join('')}</ul>`:'<p class="mut">Nada previsto para este dia.</p>'}</aside></div>`}
 function cfgCard(b){const zs=zDef(b),zi=zs.filter(z=>z.img).length,sem=b.plano.filter(p=>!p.ultima).length,dv=b.docs.filter(d=>d.validade||!d.dias).length,cus=b.sistemas.filter(s=>s.cat==='outro').length;
  const it=(ok,t,d,a)=>`<li class="${ok?'done':'todo'}"><b>${t}</b><small>${d}</small>${a}</li>`;
  return `<div class="card"><h2>Configuração deste prédio</h2><p class="mut">Cada prédio é montado do seu jeito: só entram os sistemas, ambientes, rotinas e documentos que ele tem. Nada fica preso a uma tipologia.</p><ol class="cfg">
@@ -1646,7 +1676,7 @@ function qrSVG(text){try{const q=qrcode(0,'M');q.addData(text);q.make();return q
 const A={
  close,
  undo(){if(snap){S=JSON.parse(snap);snap=null;save();render();toast('Desfeito')}},
- cal(id){ui.cal+=+id;render()},
+ cal(id){ui.cal=+id===0?0:ui.cal+(+id);ui.cday='';render()},
  cg(i){ui.cg=+i;ui.cq='';render()},
  'toast-qr'(){toast('Na versão final, a câmera abre aqui e lê a etiqueta do equipamento')},
  zt(v){const [w,k]=v.split(':');if(w==='a'){ui.az=k;ui.zed=null;render()}else{ui.sz=k;$('zcap').hidden=true}},
@@ -1713,7 +1743,7 @@ const A={
  'x-del'(i){const b=B();snap=JSON.stringify(S);b.extra.splice(+i,1);save();render();toast('Campo removido',true)},
  'chk-edit'(){const b=B();form('Itens da ronda diária',[{k:'t',l:'Um item por linha',t:'textarea',w:1,rows:14}],{t:b.check.join('\n')},v=>{b.check=v.t.split('\n').map(x=>x.trim()).filter(Boolean);ui.rd=null})},
  'pb-new'(){const isA=S.sess.p==='admin';form('Cadastrar prédio do cliente',[...(isA?[{k:'cid',l:'Cliente que assina (administradora ou condomínio)',t:'select',w:1,o:CLI().map(c=>[c.id,c.nome+' · '+c.tipo])}]:[]),...bF,{k:'cats',l:'Sistemas que o prédio possui (as rotinas e documentos sugeridos entram automaticamente)',t:'checks',o:CAT.map(c=>[c.id,c.n])}],{cid:ui.cf||CLI()[0].id,torres:1,cats:CAT.map(c=>c.id).filter(c=>!['piscina','ar','outro'].includes(c))},v=>{const cats=v.cats;delete v.cats;const cid=isA?v.cid:S.sess.cid;delete v.cid;const nb=mkB({...v,sis:cats.filter(c=>c!=='outro').map(c=>[c,catOf(c).n,'',1])});nb.zonas=[['Cobertura','cob'],['Andar-tipo','tipo'],['Térreo e lazer','terreo'],...(+nb.subsolos>0?[['Subsolos','sub']]:[])].map(([n,k])=>mkZ(nb,n,k,false));nb.cid=cid;S.b.push(nb);S.cur=nb.id;setTimeout(()=>{location.hash='#admin-predio';toast('Prédio cadastrado. Ajuste locais, quantidades e datas da última execução.')},0)})},
- 'cl-new'(){cliForm()},'cl-ed'(id){cliForm(CLI().find(c=>c.id===id))},'cl-logo'(id){ui.clogo=id;$('clfile').click()},'cl-f'(id){ui.cf=id||'';render()},'cl-del'(id){if(S.b.some(x=>x.cid===id))return toast('Mova ou exclua os prédios deste cliente antes de excluí-lo.');snap=JSON.stringify(S);S.cli=S.cli.filter(x=>x.id!==id);save();render();toast('Cliente excluído',true)},
+ 'cday'(id){ui.cday=id;render()},'calf'(id){ui.calf=id;render()},'cl-new'(){cliForm()},'cl-ed'(id){cliForm(CLI().find(c=>c.id===id))},'cl-logo'(id){ui.clogo=id;$('clfile').click()},'cl-f'(id){ui.cf=id||'';render()},'cl-del'(id){if(S.b.some(x=>x.cid===id))return toast('Mova ou exclua os prédios deste cliente antes de excluí-lo.');snap=JSON.stringify(S);S.cli=S.cli.filter(x=>x.id!==id);save();render();toast('Cliente excluído',true)},
  'pb-open'(id){S.cur=id;save();location.hash='#admin-geral';render()},
  'pb-del'(id){snap=JSON.stringify(S);S.b=S.b.filter(x=>x.id!==id);if(S.cur===id)S.cur=S.b[0].id;save();render();toast('Prédio excluído',true)},
  'z-ok'(i){ui.rd.res[+i].ok=true;render()},
