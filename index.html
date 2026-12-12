@@ -1120,41 +1120,42 @@ pts:[[400,58,'spda','Captores e cabos do SPDA'],[118,250,'seguranca','Linha de v
  return s},
 pts:[[331,212,'incendio','Escada de emergência pressurizada'],[371,262,'incendio','Porta corta-fogo da antecâmara'],[239,263,'incendio','Hidrante e extintor'],[331,256,'incendio','Iluminação de emergência'],[420,277,'incendio','Detector de fumaça'],[500,277,'incendio','Rota de fuga sinalizada'],[405,294,'eletrica','Quadro elétrico do andar'],[345,294,'gas','Shaft de gás e medidores'],[375,294,'hidraulica','Shaft hidráulico e registros'],[600,258,'cftv','Câmera do hall'],[417,218,'elev','Elevador social'],[461,218,'elev','Elevador de serviço'],[491,222,'lixo','Tubo de lixo e lixeira do andar'],[232,33,'seguranca','Guarda-corpos das varandas'],[182,176,'fachada','Fachada e esquadrias']]},
 {id:'terreo',n:'Térreo e lazer',ds:'Implantação do térreo: acessos, portaria, salão, academia, piscinas, playground e abrigos.',body:()=>{let s='';
- s+=zFill(40,30,720,420,'grass')+`<rect x="40" y="30" width="720" height="420" fill="none" stroke="${ZK}" stroke-width="1.2" stroke-dasharray="16 4 3 4"/>`;
- s+=zFill(40,450,720,26,'stone')+`<path d="M40 476H760" stroke="${ZK}" stroke-width="1.4"/><text class="rl" x="400" y="492" text-anchor="middle">RUA EXEMPLO · PASSEIO PÚBLICO</text>`;
- // grade
- s+=`<path d="M40 450H340M420 450H620M720 450H760" stroke="${ZK}" stroke-width="1.6"/>`+Array.from({length:36},(_,i)=>40+i*20).filter(x=>x<340||(x>420&&x<620)||x>720).map(x=>`<rect x="${x-1.5}" y="448" width="3" height="4" fill="${ZK}"/>`).join('');
- // caminhos
- s+=zFill(340,360,80,90,'stone')+zFill(240,380,100,26,'stone')+zFill(560,40,160,410,'conc');
+ const zW=(x,y,w,h)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#1d1d1b"/>`;
+ const T=(x,y,t,c='rl')=>`<text class="${c}" x="${x}" y="${y}" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px">${t}</text>`;
+ const A=(x,y,t)=>`<text class="ra" x="${x}" y="${y}" text-anchor="middle">${t}</text>`;
+ const TR=(x,y,r)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="#dfe7d3" stroke="#9fb08a" stroke-width=".8"/><circle cx="${x}" cy="${y}" r="1.4" fill="#9fb08a"/>`;
+ // lote, calçada e rua
+ s+=`<rect x="40" y="30" width="720" height="420" fill="#eef1e8"/><rect x="40" y="30" width="720" height="420" fill="none" stroke="#1d1d1b" stroke-width="1.2" stroke-dasharray="16 4 3 4"/>`;
+ s+=`<rect x="40" y="450" width="720" height="26" fill="#ecebe6"/><path d="M40 476H760" stroke="#1d1d1b" stroke-width="1.4"/>`+T(400,494,'RUA EXEMPLO · PASSEIO PÚBLICO');
+ s+=`<path d="M40 450H340M420 450H620M720 450H760" stroke="#1d1d1b" stroke-width="2"/>`+A(380,467,'PEDESTRES')+A(670,467,'VEÍCULOS');
+ // pisos externos
+ s+=`<rect x="340" y="356" width="80" height="94" fill="#f7f6f2"/><rect x="240" y="380" width="100" height="26" fill="#f7f6f2"/><rect x="560" y="40" width="160" height="410" fill="#e6e5e0"/><rect x="66" y="60" width="196" height="158" fill="#f7f6f2"/>`;
  // rampa da garagem
- s+=`<rect x="590" y="70" width="110" height="300" fill="#fff" stroke="${ZK}" stroke-width=".9"/>`+Array.from({length:14},(_,i)=>`<path d="M590 ${90+i*20}h110" stroke="${ZG}" stroke-width=".5"/>`).join('')+zArrow(645,350,645,100)+`<text class="dm" x="660" y="230" transform="rotate(-90 660 230)">RAMPA i = 20% · DESCE</text>`;
- s+=`<path d="M620 450V420M720 450V420" stroke="${ZK}" stroke-width="1"/>`+zArrow(670,440,670,380);
- // torre
- s+=zFill(280,120,260,230,'stone')+zW(274,114,272,8)+zW(274,348,272,8)+zW(274,114,8,242)+zW(538,114,8,242);
- s+=zW(282,230,256,5)+zW(400,122,5,108)+zW(360,235,5,113)+zW(460,235,5,113);
- [[300,114,60,8],[430,114,80,8],[274,150,8,50],[538,150,8,50]].forEach(a=>s+=zWin(...a));
- s+=zGap(380,348,50,8)+zDoor(380,356,25,90,0)+zDoor(430,356,25,90,180);
- s+=zElev(480,250,24,34)+zElev(506,250,26,34)+zStair(470,296,62,44,8);
- s+=zGap(330,230,22,5)+zDoor(330,235,22,0,-90)+zGap(420,230,22,5)+zDoor(442,235,22,180,270)+zGap(360,280,5,22)+zDoor(365,280,22,0,90);
- s+=zRoom(340,178,'SALÃO DE FESTAS','96 m²')+zTab(320,150,8)+zTab(360,150,8)+zTab(320,200,8)+zRoom(470,178,'ACADEMIA','62 m²')+`<g fill="#fff" stroke="${ZL}" stroke-width=".7"><rect x="430" y="132" width="18" height="34" rx="3"/><rect x="455" y="132" width="18" height="34" rx="3"/><rect x="500" y="198" width="30" height="12"/></g>`;
- s+=zRoom(320,300,'PORTARIA','14 m²')+`<path d="M292 262h50v12h-50z" fill="#fff" stroke="${ZL}" stroke-width=".7"/>`+zRoom(412,300,'HALL','')+`<rect x="292" y="240" width="20" height="14" fill="#fff" stroke="${ZL}" stroke-width=".6"/>`;
- // ar do salão
- s+=`<rect x="250" y="160" width="22" height="22" fill="#fff" stroke="${ZK}" stroke-width=".8"/><circle cx="261" cy="171" r="7" fill="none" stroke="${ZL}" stroke-width=".6"/>`;
+ s+=`<rect x="590" y="70" width="110" height="300" fill="#fff" stroke="#1d1d1b" stroke-width="1"/>`+Array.from({length:14},(_,i)=>`<path d="M590 ${90+i*20}h110" stroke="${ZG}" stroke-width=".5"/>`).join('')+zArrow(645,350,645,100)+`<text class="rl" x="672" y="230" text-anchor="middle" transform="rotate(-90 672 230)" style="paint-order:stroke;stroke:#fff;stroke-width:3px">RAMPA DA GARAGEM · DESCE</text>`;
+ s+=zArrow(670,440,670,385);
+ // torre (projeção) com térreo
+ s+=`<rect x="280" y="120" width="260" height="230" fill="#f7f6f2"/>`+zW(274,114,272,7)+zW(274,349,272,7)+zW(274,114,7,242)+zW(539,114,7,242);
+ s+=zW(281,229,258,5)+zW(401,121,5,108)+zW(360,234,5,115)+zW(460,234,5,115);
+ [[300,114,60,7],[430,114,80,7],[274,150,7,50],[539,150,7,50]].forEach(a=>s+=zWin(...a));
+ s+=zGap(380,349,50,7)+zDoor(380,356,25,90,0)+zDoor(430,356,25,90,180);
+ s+=zElev(474,246,28,36)+zElev(506,246,28,36)+zStair(470,294,64,48,8);
+ s+=zGap(330,229,22,5)+zDoor(330,234,22,0,-90)+zGap(420,229,22,5)+zDoor(442,234,22,180,270)+zGap(360,280,5,22)+zDoor(365,280,22,0,90);
+ s+=T(342,194,'SALÃO DE FESTAS')+A(342,206,'96 m²')+T(470,194,'ACADEMIA')+A(470,206,'62 m²')+T(321,318,'PORTARIA')+A(321,330,'14 m²')+T(412,316,'HALL')+A(412,328,'ACESSO');
+ // ar-condicionado do salão
+ s+=`<rect x="250" y="160" width="22" height="22" fill="#fff" stroke="#1d1d1b" stroke-width=".8"/>`;
  // piscinas
- s+=zFill(70,64,190,150,'stone')+`<rect x="84" y="78" width="162" height="102" fill="url(#zwater)" stroke="${ZK}" stroke-width="1.2"/><rect x="80" y="74" width="170" height="110" fill="none" stroke="${ZK}" stroke-width=".6"/>`+zRoom(165,135,'PISCINA ADULTO','12,0 × 6,0 m');
- s+=`<rect x="84" y="226" width="70" height="44" rx="8" fill="url(#zwater)" stroke="${ZK}" stroke-width="1.1"/>`+zRoom(119,290,'INFANTIL');
- s+=`<rect x="70" y="330" width="54" height="40" fill="#fff" stroke="${ZK}" stroke-width=".9"/><path d="M70 330l54 40" stroke="${ZG}" stroke-width=".5"/>`+zRoom(97,386,'CASA MÁQ.');
- s+=`<rect x="168" y="232" width="84" height="80" fill="#f7f3ea" stroke="${ZL}" stroke-width=".7" stroke-dasharray="3 2"/><g fill="#fff" stroke="${ZL}" stroke-width=".7"><rect x="178" y="244" width="26" height="12"/><circle cx="232" cy="252" r="9"/><rect x="180" y="276" width="44" height="22" rx="4"/></g>`+zRoom(210,326,'PLAYGROUND');
- // abrigos
- s+=`<rect x="610" y="380" width="44" height="34" fill="#fff" stroke="${ZK}" stroke-width=".9"/><rect x="618" y="388" width="10" height="18" rx="4" fill="#fff" stroke="#c77b12"/><rect x="634" y="388" width="10" height="18" rx="4" fill="#fff" stroke="#c77b12"/><rect x="660" y="380" width="54" height="34" fill="#fff" stroke="${ZK}" stroke-width=".9"/>`+[0,1,2].map(i=>`<rect x="${666+i*15}" y="390" width="12" height="16" fill="none" stroke="${ZL}" stroke-width=".7"/>`).join('')+`<text class="dm" x="632" y="426" text-anchor="middle">GÁS</text><text class="dm" x="687" y="426" text-anchor="middle">RESÍDUOS</text>`;
- s+=`<rect x="560" y="396" width="26" height="30" fill="#fff" stroke="${ZK}" stroke-width=".9"/><path d="M574 402l-5 9h7l-5 9" fill="none" stroke="#c77b12" stroke-width="1"/>`;
+ s+=`<rect x="84" y="78" width="162" height="102" fill="#cfe2f1" stroke="#1d1d1b" stroke-width="1.4"/>`+T(165,140,'PISCINA ADULTO')+A(165,152,'12,0 × 6,0 m');
+ s+=`<rect x="84" y="226" width="70" height="44" rx="8" fill="#cfe2f1" stroke="#1d1d1b" stroke-width="1.2"/>`+T(119,288,'PISCINA INFANTIL','ra');
+ s+=`<rect x="70" y="330" width="54" height="40" fill="#fff" stroke="#1d1d1b" stroke-width="1.2"/>`+T(97,386,'CASA DE MÁQUINAS','ra');
+ s+=`<rect x="168" y="232" width="84" height="80" fill="#f4efe2" stroke="#8a8a85" stroke-width=".8" stroke-dasharray="3 2"/>`+T(210,326,'PLAYGROUND','ra');
+ // abrigos e entrada de energia
+ s+=`<rect x="610" y="380" width="44" height="34" fill="#fff" stroke="#1d1d1b" stroke-width="1.2"/><rect x="660" y="380" width="54" height="34" fill="#fff" stroke="#1d1d1b" stroke-width="1.2"/><rect x="560" y="396" width="26" height="30" fill="#fff" stroke="#1d1d1b" stroke-width="1.2"/>`+A(632,426,'GÁS')+A(687,426,'RESÍDUOS')+A(573,436,'ENERGIA');
  // registro de recalque
- s+=`<rect x="240" y="424" width="20" height="14" fill="#fff" stroke="#b8251a" stroke-width="1.1"/><text class="dm" x="250" y="420" text-anchor="middle">RECALQUE</text>`;
- // árvores
- [[70,420,16],[130,410,12],[290,70,18],[360,60,14],[480,70,16],[530,400,14],[740,60,14],[740,140,12],[60,40,10]].forEach(([x,y,r])=>s+=zTree(x,y,r));
- s+=`<text class="dm" x="380" y="444" text-anchor="middle">PEDESTRES</text><text class="dm" x="670" y="470" text-anchor="middle" style="fill:#555">VEÍCULOS</text>`;
+ s+=`<rect x="240" y="424" width="20" height="14" fill="#fff" stroke="#b8251a" stroke-width="1.1"/>`+A(250,418,'RECALQUE');
+ // paisagismo
+ [[70,420,14],[130,410,11],[290,72,16],[360,62,12],[480,70,14],[530,400,12],[740,60,12],[740,140,10],[200,392,10],[160,40,8]].forEach(([x,y,r])=>s+=TR(x,y,r));
  return s},
-pts:[[165,105,'piscina','Piscina adulto'],[119,248,'piscina','Piscina infantil'],[97,350,'piscina','Casa de máquinas da piscina'],[210,260,'areas','Playground'],[340,200,'areas','Salão de festas'],[261,171,'ar','Ar-condicionado do salão'],[470,200,'areas','Academia'],[320,268,'cftv','Portaria e central de CFTV'],[492,267,'elev','Hall dos elevadores'],[380,395,'acess','Plataforma e rampa acessível'],[352,452,'portoes','Portão de pedestres e clausura'],[670,450,'portoes','Portão da garagem'],[645,180,'garagem','Rampa da garagem'],[632,397,'gas','Abrigo de gás'],[687,397,'lixo','Abrigo de resíduos'],[573,411,'eletrica','Entrada de energia e medição'],[250,431,'incendio','Registro de recalque dos bombeiros'],[40,240,'cftv','Cerca elétrica e câmeras do perímetro']]},
+pts:[[165,105,'piscina','Piscina adulto'],[119,248,'piscina','Piscina infantil'],[97,350,'piscina','Casa de máquinas da piscina'],[210,265,'areas','Playground'],[310,152,'areas','Salão de festas'],[261,171,'ar','Ar-condicionado do salão'],[470,155,'areas','Academia'],[320,262,'cftv','Portaria e central de CFTV'],[490,264,'elev','Hall dos elevadores'],[380,392,'acess','Plataforma e rampa acessível'],[352,450,'portoes','Portão de pedestres e clausura'],[690,450,'portoes','Portão da garagem'],[645,180,'garagem','Rampa da garagem'],[632,397,'gas','Abrigo de gás'],[687,397,'lixo','Abrigo de resíduos'],[573,411,'eletrica','Entrada de energia e medição'],[250,431,'incendio','Registro de recalque dos bombeiros'],[40,240,'cftv','Cerca elétrica e câmeras do perímetro']]},
 {id:'sub',n:'Subsolos',ds:'Planta do subsolo: vagas, casa de bombas, reservatório inferior, gerador, subestação, exaustão e drenagem.',body:()=>{let s='';
  const zW=(x,y,w,h)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#1d1d1b"/>`;
  const N=(x,y,t)=>`<text class="rn" x="${x}" y="${y}" text-anchor="middle">${t}</text>`;
@@ -1273,7 +1274,11 @@ function pdfKit(d,b,titulo){const W=210,m=16;let y=0;const head=()=>{d.setFillCo
  photos(list){let col=0,rowH=0;list.forEach(src=>{const {w,h}=K.img(src);if(col===0)need(h+4);const x=m+col*(w+6);d.addImage(src,'JPEG',x,y,w,h);rowH=Math.max(rowH,h);col++;if(col===2){col=0;y+=rowH+6;rowH=0}});if(col)y+=rowH+6},
  foot(){const n=d.getNumberOfPages();for(let i=1;i<=n;i++){d.setPage(i);d.setFontSize(8);d.setTextColor(120,120,120);d.text(`Gerado em ${br(today())} · página ${i} de ${n}`,m,290)}}};
  d.setFontSize(9);d.setTextColor(110,110,110);d.text(titulo,m,y);y+=6;d.setTextColor(17,17,17);return K}
-async function saveFile(name,blob){const msg=$('pdfmsg');let dl=null;try{dl=dlP?await Promise.race([dlP,new Promise(r=>setTimeout(()=>r(null),1500))]):null}catch(e){}
+function saveFile(name,blob){ui.pdf={name,blob};form('PDF pronto',[],{},null,`<p class="mut">${esc(name)}</p><p>Baixe o arquivo ou envie direto por WhatsApp, e-mail ou outro aplicativo do celular.</p><div class="acts" style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn pri" data-act="pdf-share">Enviar PDF</button><button type="button" class="btn ghost" data-act="pdf-dl">Baixar PDF</button></div>`)}
+async function pdfShare(){const p=ui.pdf;if(!p)return;let f=null;try{f=new File([p.blob],p.name,{type:'application/pdf'})}catch(e){}
+ if(f&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:p.name.replace(/\.pdf$/,''),text:'Relatório Raio-X Predial'});close();toast('PDF enviado');return}catch(e){if(e&&e.name==='AbortError')return}}
+ await dlFile(p.name,p.blob);toast('Este aparelho não permite enviar direto daqui. O PDF foi baixado: anexe-o no WhatsApp ou no e-mail.')}
+async function dlFile(name,blob){const msg=$('pdfmsg');let dl=null;try{dl=dlP?await Promise.race([dlP,new Promise(r=>setTimeout(()=>r(null),1500))]):null}catch(e){}
  if(!dl){try{const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download=name;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('PDF pronto')}catch(e){toast('Não foi possível baixar o PDF')}return}
  try{await dl.save({filename:name,data:blob});toast('PDF pronto')}catch(e){toast(e&&e.code==='declined'?'Download cancelado':'Não foi possível baixar o PDF')}}
 function osPDF(b,o){const d=pdfDoc();if(!d)return;const r=o.rel||{};const K=pdfKit(d,b,'RELATÓRIO DE SERVIÇO · '+o.num);K.title(o.titulo);K.kv([['Prédio',b.nome],['Sistema',sisN(b,o.sis)],['Tipo',o.tipo],['Prioridade',o.prio],['Data do serviço',br(r.data||o.concl)],['Executado por',r.tec||o.resp],['Profissional',r.prof||'—'],['Registro',r.reg||'—'],['ART, RRT ou TRT',r.art||'—'],['Validade',r.validade?br(r.validade):'—'],['Situação',r.sit||o.status],['Custo',o.custo?money(o.custo):'—']]);K.line();
@@ -1336,6 +1341,8 @@ const A={
  'os-view'(id){const b=B();repView(b,b.os.find(x=>x.id===id))},
  'os-pdf'(id){const b=B();osPDF(b,b.os.find(x=>x.id===id))},
  'rep-pdf'(){repPDF(B())},
+ 'pdf-share'(){pdfShare()},
+ 'pdf-dl'(){const p=ui.pdf;if(p){dlFile(p.name,p.blob);close()}},
  'ch-pdf'(id){const b=B();chPDF(b,b.chamados.find(x=>x.id===id))},
  'rd-pdf'(id){const b=B();rondaPDF(b,b.rondas.find(x=>x.id===id))},
  'sis-pdf'(id){const b=B();sisPDF(b,b.sistemas.find(x=>x.id===id))},
