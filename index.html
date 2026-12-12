@@ -513,6 +513,41 @@ footer.dark{background:#081420}
 .plan ul{padding-left:18px;margin:8px 0 18px;flex:1;color:#33414f;line-height:1.7}.plan .btn{text-align:center;text-decoration:none}
 .plan.hi{border:2px solid #0d2236;box-shadow:0 20px 40px rgba(13,34,54,.12)}.ptag{position:absolute;top:-12px;left:24px;background:#ffe600;color:#0d2236;font-size:12px;font-weight:700;padding:3px 10px;border-radius:20px}
 @media(max-width:900px){.plans{grid-template-columns:1fr}}
+/* painel administrativo: organização e contraste */
+:root{--mut:light-dark(#4b525a,#b3b9bf);--line:light-dark(#d3d9df,#40403c)}
+.adm{background:light-dark(#f4f6f8,#141414)}
+.side{background:#0d2236;border-right:0;padding:18px 12px;color:#c9d6e2}
+.bname{padding:4px 10px 16px;margin-bottom:8px;border-bottom:1px solid rgba(255,255,255,.1)}.bname b{color:#fff;font-size:16px;line-height:1.3}.bname small{color:#9fb4c8;font-size:12.5px;display:block;margin-top:3px}
+.sn{gap:1px}.sg{display:block;font-size:12px;font-weight:700;color:#7f97ae;padding:14px 10px 6px}
+.sn a{color:#d5e0ea;min-height:40px;padding:8px 10px;border-radius:8px;font-size:15px}.sn a:hover{background:rgba(255,255,255,.07);color:#fff}
+.sn a.on{background:#fff;color:#0d2236;font-weight:600}.sn a.on svg{color:#0d2236}
+.sl{display:flex;align-items:center;gap:10px}.sl svg{flex:none;color:#8fa8bf}.sn a:hover svg{color:#fff}
+.sn i{background:#e5484d;font-weight:700}
+.main{padding-top:28px}
+.ph h1{font-size:clamp(30px,3vw,42px);font-weight:600;letter-spacing:-.015em}
+.card{background:light-dark(#fff,#1c1c1b);border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 2px rgba(13,34,54,.05)}
+.card h2{font-size:19px;color:light-dark(#0d2236,#fff)}
+.kpi{background:light-dark(#fff,#1c1c1b);border:1px solid var(--line);border-radius:12px;padding:18px 18px 16px;color:var(--ink);font-weight:500;transition:border-color .15s,box-shadow .15s}
+.kpi:hover{border-color:#0d2236;box-shadow:0 6px 18px rgba(13,34,54,.08)}
+.kpi b{font-size:40px;font-weight:700;margin-bottom:4px}
+th{color:light-dark(#2f3a45,#c9d0d6);font-size:12.5px;font-weight:700;border-bottom:2px solid light-dark(#0d2236,#ecebe6);background:light-dark(#f7f9fb,#222)}
+td{border-color:var(--line)}
+tbody tr:hover td{background:light-dark(#f7f9fb,#222)}
+.chip{font-weight:600}
+td .acts{flex-wrap:wrap;gap:6px}td .lk:not(.red){display:inline-flex;align-items:center;min-height:32px;border:1px solid light-dark(#b9c3cc,#555);border-radius:8px;padding:4px 10px;text-decoration:none;font-weight:600;font-size:13px;white-space:nowrap;color:light-dark(#0d2236,#fff);background:light-dark(#fff,#1c1c1b)}td .lk:not(.red):hover{border-color:#0d2236;background:light-dark(#f2f5f8,#262626)}
+/* raio-x lateral */
+.xs-bar{display:flex;height:10px;border-radius:99px;overflow:hidden;gap:2px;margin:4px 0 12px}.xs-bar span.red{background:#d13b30}.xs-bar span.warn{background:#e8a21a}.xs-bar span.ok{background:#2e8a47}
+.xs-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:18px}.xs-sum div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;font-weight:600;color:var(--mut)}.xs-sum b{display:block;font-size:26px;line-height:1.1}
+.xs-sum .red b{color:#c22d22}.xs-sum .warn b{color:#a86c00}.xs-sum .ok b{color:#22743a}
+.xs-g{margin-bottom:16px}.xs-g h3{display:flex;align-items:center;gap:8px;font-size:14px;margin:0 0 8px}.xs-g h3 small{margin-left:auto;font-size:12px;font-weight:700;color:var(--mut);background:var(--pan);border-radius:99px;padding:1px 8px}
+.xd{width:10px;height:10px;border-radius:50%}.xd.red{background:#d13b30}.xd.warn{background:#e8a21a}.xd.ok{background:#2e8a47}
+.xs-l{display:grid;gap:4px}
+.xs-i{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;font:inherit;font-size:14px;color:var(--ink);background:light-dark(#fff,#1c1c1b);border:1px solid var(--line);border-left:4px solid;border-radius:8px;padding:8px 10px;cursor:pointer;min-height:40px}
+.xs-i.red{border-left-color:#d13b30}.xs-i.warn{border-left-color:#e8a21a}.xs-i.ok{border-left-color:#2e8a47}
+.xs-i:hover{background:var(--pan)}.xs-i svg{flex:none;color:var(--mut)}
+@media(max-width:600px){.kpi{padding:14px;font-size:14px;line-height:1.35}.kpi b{font-size:32px}}
+@media(max-width:900px){.side{padding:8px 10px}.sg{display:none}.sn a.on{background:#fff}.main{padding-top:18px}}
+
 /* hero escuro */
 .hero{background:radial-gradient(900px 620px at 78% 18%,rgba(255,230,0,.09),transparent 62%),linear-gradient(165deg,#10294a 0%,#0a1826 72%);color:#fff}
 .hero::before{background-image:linear-gradient(rgba(127,163,196,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(127,163,196,.07) 1px,transparent 1px)!important}
@@ -527,7 +562,7 @@ footer.dark{background:#081420}
 .hero .tvs{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.16)}.hero .tvs button{color:#c9d6e2}.hero .tvs button[aria-selected=true]{background:#fff;color:#0d2236}
 .hero .t3i,.hero .t3w>.t3i{box-shadow:0 30px 70px rgba(0,0,0,.35)}
 .hero #tcap{background:rgba(255,255,255,.06);border-color:var(--yel);color:#fff}.hero #tcap .mut,.hero #tcap span{color:#c9d6e2}.hero #tcap b{color:#fff}
-.hero #tcap a{color:var(--yel)}
+.hero #tcap a{color:var(--yel)}.hero #tcap{background:#132c47;border-left-width:4px}.hero #tcap li{color:#fff}.hero #tcap small,.hero #tcap .note,.hero #tcap p{color:#c3d1de!important;font-size:13.5px}.hero #tcap small{display:block;margin-top:2px}
 /* quem confia */
 .qc{background:#fff;border-bottom:1px solid #e9edf1}.qc h2{font-size:15px;font-weight:600;color:#6b7785;margin:0 0 18px;text-align:center}
 .qcl{display:flex;flex-wrap:wrap;justify-content:center;gap:14px 34px;align-items:center}.qcl figure{margin:0;display:flex;align-items:center;gap:10px;color:#33414f;font-weight:700;font-size:15px}
@@ -924,8 +959,12 @@ const alertList=(al,n)=>al.length?`<ul class="al">${al.slice(0,n).map(a=>`<li cl
 /* ---------- ADMIN ---------- */
 const NAV=[['geral','Visão geral'],['agenda','Agenda'],['conformidade','Conformidade técnica'],['predio','Prédio e sistemas'],['catalogo','Catálogo por sistema'],['plano','Plano preventivo'],['os','Ordens de serviço'],['chamados','Chamados'],['docs','Documentos e laudos'],['reformas','Reformas'],['fornecedores','Fornecedores'],['relatorios','Relatórios'],['predios','Clientes e prédios'],['acessos','Acessos e segurança']];
 function badge(k,b){let n=0;if(k==='plano')n=b.plano.filter(p=>pst(p).d<0).length;if(k==='chamados')n=b.chamados.filter(c=>c.status==='Novo').length;if(k==='docs')n=b.docs.filter(d=>dst(d).k==='red').length;return n?`<i>${n}</i>`:''}
+const NORD=['geral','agenda','chamados','plano','os','conformidade','docs','reformas','predio','catalogo','fornecedores','relatorios','predios','acessos'];
+const NG={geral:'Hoje',agenda:'Hoje',chamados:'Hoje',plano:'Manutenção',os:'Manutenção',conformidade:'Manutenção',docs:'Manutenção',reformas:'Manutenção',predio:'Prédio',catalogo:'Prédio',fornecedores:'Prédio',relatorios:'Gestão',predios:'Gestão',acessos:'Gestão'};
+const NIC={geral:'<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 8h6V4h-6z"/>',agenda:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/>',chamados:'<path d="M5 5h14v10H9l-4 4z"/>',plano:'<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1l2-2M4 12l1 1l2-2M4 18l1 1l2-2"/>',os:'<path d="M14.5 6.5a4 4 0 0 0-5.3 5.3L4 17l3 3l5.2-5.2a4 4 0 0 0 5.3-5.3l-2.4 2.4l-2.3-.7l-.7-2.3z"/>',conformidade:'<path d="M12 3l7 3v6c0 4-3 7-7 9c-4-2-7-5-7-9V6z"/><path d="M9 12l2 2l4-4"/>',docs:'<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',reformas:'<path d="M4 20h16M6 20V9l6-5l6 5v11"/><path d="M10 20v-5h4v5"/>',predio:'<path d="M5 21V4h10v17M15 9h4v12M8 8h4M8 12h4M8 16h4"/>',catalogo:'<path d="M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z"/>',fornecedores:'<circle cx="9" cy="8" r="3"/><path d="M3 20c.6-3.4 3-5 6-5s5.4 1.6 6 5M16 5a3 3 0 0 1 0 6M18 15c1.6.6 2.6 2.2 3 5"/>',relatorios:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',predios:'<path d="M3 21V8l6-4v17M9 21h12V10l-6-3"/>',acessos:'<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>'};
+const nic=k=>`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NIC[k]||''}</svg>`;
 function admin(v){const b=B();const isA=S.sess.p==='admin';if(!isA&&(v==='predios'&&S.sess.p!=='adm'||v==='acessos'))v='geral';const V={geral,agenda,conformidade,predio,catalogo,plano,os:osV,chamados,docs,reformas,fornecedores,relatorios,predios,acessos}[v]||geral;
- return `<div class="adm"><aside class="side"><div class="bname"><b>${esc(b.nome)}</b><small>${esc(b.cliente)}</small></div><nav class="scroll sn" aria-label="Seções">${NAV.filter(([k])=>isA||(k==='predios'?S.sess.p==='adm':k!=='acessos')).map(([k,l])=>[k,k==='predios'&&!isA?'Prédios da carteira':l]).map(([k,l])=>`<a href="#admin-${k}"${k===v?' class="on" aria-current="page"':''}>${l}${badge(k,b)}</a>`).join('')}</nav></aside><section class="main">${V(b)}</section></div>`}
+ return `<div class="adm"><aside class="side"><div class="bname"><b>${esc(b.nome)}</b><small>${esc(b.cliente)}</small></div><nav class="scroll sn" aria-label="Seções">${(()=>{let g0='';return NORD.map(k=>NAV.find(n=>n[0]===k)).filter(Boolean).filter(([k])=>isA||(k==='predios'?S.sess.p==='adm':k!=='acessos')).map(([k,l])=>[k,k==='predios'&&!isA?'Prédios da carteira':l]).map(([k,l])=>{const g=NG[k],h=g!==g0?`<span class="sg">${g}</span>`:'';g0=g;return `${h}<a href="#admin-${k}"${k===v?' class="on" aria-current="page"':''}><span class="sl">${nic(k)}${l}</span>${badge(k,b)}</a>`}).join('')})()}</nav></aside><section class="main">${V(b)}</section></div>`}
 
 function health(b){const by={};b.plano.forEach(p=>{const c=sisCat(b,p.sis);(by[c]=by[c]||{t:0,ok:0,w:0});by[c].t++;const k=pst(p).k;if(k==='ok')by[c].ok++;else if(k==='warn')by[c].w++});
  return Object.entries(by).map(([c,v])=>({n:catOf(c).n,ok:v.ok/v.t*100,w:v.w/v.t*100,p:Math.round((v.ok+v.w)/v.t*100)})).sort((a,b)=>a.p-b.p).map(r=>`<div class="hb"><span title="${esc(r.n)}">${esc(r.n)}</span><span class="bar"><i class="g" style="width:${r.ok}%"></i><i class="y" style="width:${r.w}%"></i><i class="r" style="width:${100-r.ok-r.w}%"></i></span><span>${r.p}%</span></div>`).join('')+'<p class="note">Verde em dia, amarelo vence em até 7 dias, vermelho atrasado ou sem registro.</p>'}
@@ -934,9 +973,9 @@ function geral(b){
  const nx=b.plano.map(p=>({...p,...pst(p)})).filter(p=>p.d>=0&&p.d<=15).sort((a,c)=>a.d-c.d);
  return `<div class="ph"><div><h1>Visão geral</h1><p class="mut">${esc(b.nome)} · ${esc(b.aptos)} apartamentos · ${esc(b.andares)} andares · ${esc(b.subsolos)} subsolos · hoje, ${br(today())}</p></div><button class="btn pri" data-act="os-new">Nova ordem de serviço</button></div>
  <div class="kpis">${kpi(late.length,'Preventivas atrasadas ou sem registro',late.length?'red':'ok','#admin-plano')}${kpi(osA.length,'Ordens de serviço abertas','','#admin-os')}${kpi(dBad.length,'Laudos vencidos ou vencendo em 60 dias',dBad.some(d=>dst(d).k==='red')?'red':dBad.length?'warn':'ok','#admin-docs')}${kpi(chN.length,'Chamados aguardando análise',chN.length?'warn':'ok','#admin-chamados')}</div>
- ${xray(b)}
  <div class="g2"><div class="card"><h2>Atenção agora</h2>${alertList(avisos(b,0,false),8)}</div><div class="card"><h2>Cumprimento do plano por sistema</h2>${health(b)}</div></div>
- <div class="card"><h2>Próximas manutenções, 15 dias</h2><p class="mut">Os mesmos avisos aparecem no app do zelador, para ele acompanhar as visitas das empresas.</p>${table([['Atividade',p=>`${esc(p.ativ)}<small>${esc(sisN(b,p.sis))}</small>`],['Responsável',p=>esc(p.resp)],['Data prevista',p=>br(p.prox)],['Situação',p=>chip(p.t,p.k)],['',p=>`<div class="acts">${btn('plan-os',p.id,'Gerar OS')}${btn('plan-done',p.id,'Registrar execução')}</div>`]],nx)}</div>`}
+ <div class="card"><h2>Próximas manutenções, 15 dias</h2><p class="mut">Os mesmos avisos aparecem no app do zelador, para ele acompanhar as visitas das empresas.</p>${table([['Atividade',p=>`${esc(p.ativ)}<small>${esc(sisN(b,p.sis))}</small>`],['Responsável',p=>esc(p.resp)],['Data prevista',p=>br(p.prox)],['Situação',p=>chip(p.t,p.k)],['',p=>`<div class="acts">${btn('plan-os',p.id,'Gerar OS')}${btn('plan-done',p.id,'Registrar execução')}</div>`]],nx)}</div>
+ ${xray(b)}`}
 
 function agenda(b){const base=new Date();base.setDate(1);base.setMonth(base.getMonth()+ui.cal);const y=base.getFullYear(),m=base.getMonth();
  const first=new Date(y,m,1),start=new Date(first);start.setDate(1-((first.getDay()+6)%7));
@@ -1223,7 +1262,7 @@ ${car(320,748,0)}${car(640,752,1)}${car(612,830,2)}${car(700,830,3)}${car(330,83
 
 function catSt(b,c){if(!b.sistemas.some(s=>s.cat===c))return '';let w='ok';const up=k=>{if(k==='red')w='red';else if(k==='warn'&&w!=='red')w='warn'};b.plano.forEach(p=>{if(sisCat(b,p.sis)===c)up(pst(p).k)});b.docs.forEach(d=>{if(d.cat===c&&d.hab)up(dst(d).k)});return w}
 function xray(b){const by={};CAT.forEach(c=>{const k=catSt(b,c.id);if(k)(by[k]=by[k]||[]).push(c)});const st=c=>catSt(b,c);
- const side=`${[['red','Atrasado ou vencido'],['warn','Vencendo em breve'],['ok','Em dia']].map(([k,l])=>by[k]?`<h3 style="margin-top:8px">${chip(l,k)}</h3><p>${by[k].map(c=>`<button type="button" class="lk" data-act="xcat" data-id="${c.id}">${esc(c.n)}</button>`).join(' · ')}</p>`:'').join('')}<p class="note">Corte esquemático, igual para qualquer prédio. Os ambientes ao lado são os deste prédio: ${esc(b.torres||1)} torre(s), ${esc(b.andares||'?')} pavimentos, ${esc(b.subsolos||0)} subsolo(s).</p>`;
+ const tot=['red','warn','ok'].reduce((t,k)=>t+(by[k]||[]).length,0)||1;const side=`<div class="xs-bar">${['red','warn','ok'].map(k=>by[k]?`<span class="${k}" style="flex:${by[k].length}"></span>`:'').join('')}</div><div class="xs-sum">${[['red','Atrasados'],['warn','Vencendo'],['ok','Em dia']].map(([k,l])=>`<div class="${k}"><b>${(by[k]||[]).length}</b>${l}</div>`).join('')}</div>${[['red','Atrasado ou vencido'],['warn','Vencendo em breve'],['ok','Em dia']].map(([k,l])=>by[k]?`<div class="xs-g"><h3><span class="xd ${k}"></span>${l}<small>${by[k].length}</small></h3><div class="xs-l">${by[k].map(c=>`<button type="button" class="xs-i ${k}" data-act="xcat" data-id="${c.id}"><span>${esc(c.n)}</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6l-6 6"/></svg></button>`).join('')}</div></div>`:'').join('')}<p class="note">Corte esquemático, igual para qualquer prédio. Os ambientes ao lado são os deste prédio: ${esc(b.torres||1)} torre(s), ${esc(b.andares||'?')} pavimentos, ${esc(b.subsolos||0)} subsolo(s).</p>`;
  const zs=zDef(b),cur=ui.az||'corte',z=zs.find(x=>x.id===cur);
  const tabs=`<div class="tabs" role="tablist"><button type="button" class="btn sm ghost${z?'':' on'}" role="tab" aria-selected="${!z}" data-act="zt" data-id="a:corte">Corte da torre</button>${zs.map(x=>`<button type="button" class="btn sm ghost${x===z?' on':''}" role="tab" aria-selected="${x===z}" data-act="zt" data-id="a:${x.id}">${esc(x.nome)}</button>`).join('')}<button type="button" class="btn sm ghost add" data-act="z-new">+ Ambiente</button></div>`;
  return `<div class="card"><h2>Raio-x do prédio</h2><p class="mut">Cada prédio tem os próprios ambientes. Envie a planta de cada um e marque onde ficam os sistemas; as cores mostram a situação da manutenção.</p>${tabs}${z?zoneTab(b,z,st):`<div class="xr"><div>${towerSVG(st)}</div><div>${side}</div></div>`}</div>`}
