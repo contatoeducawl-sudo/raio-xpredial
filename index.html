@@ -759,6 +759,19 @@ tr.pr-urg td:first-child{box-shadow:inset 5px 0 0 #c9403a}tr.pr-alt td:first-chi
 .eqb{margin:0 20px 12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.eqb b{font-size:13px;margin-right:4px}.eqb small{flex-basis:100%;color:var(--mut);font-size:12px}
 .eqt{border:1px solid var(--line);background:light-dark(#fff,#1f2124);color:var(--mut);border-radius:16px;padding:5px 11px;font-size:13px;cursor:pointer;text-decoration:line-through}.eqt.on{border-color:var(--ok);color:light-dark(#165c33,#9fe0b8);background:light-dark(#eaf7ef,#16301f);text-decoration:none}
 .obrm{margin-bottom:14px}.obrm .lk{font-weight:600}
+.pexm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin:6px 0 16px}
+.pxc{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px 24px;color:#1b2229}
+.pxk{display:inline-block;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:#0e2a47;border-left:3px solid #ffe100;padding-left:8px}
+.pxt{display:block;font-size:18px;margin:8px 0 12px;color:#0e2a47}
+.pxr{list-style:none;margin:0 0 12px;padding:0}.pxr li{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px dashed #d3d9df;font-size:15px}.pxr em{font-style:normal;font-weight:600;white-space:nowrap}
+.pxr li.tot{border-bottom:0;background:#0e2a47;color:#fff;border-radius:8px;padding:11px 14px;margin-top:8px;font-weight:700}.pxr li.tot em{color:#ffe100;font-size:17px}
+.pxc>p{margin:0;font-size:14px;line-height:1.55;color:#4b525a}
+.pxs{list-style:none;margin:0;padding:0;display:grid;gap:12px}.pxs li{display:flex;gap:12px;align-items:flex-start}.pxs i{flex:none;width:28px;height:28px;border-radius:50%;background:#0e2a47;color:#ffe100;font-style:normal;font-weight:700;display:grid;place-items:center;font-size:13.5px}
+.pxs li.ok i{background:#1f8a4c;color:#fff}.pxs b{display:block;font-size:15px}.pxs span{font-size:14px;color:#4b525a;line-height:1.45}
+@media(max-width:760px){.pexm{grid-template-columns:1fr}.pxc{padding:18px}}
+.pcond>div{position:relative;background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 22px 18px 74px;color:#1b2229}
+.pcond .pci{position:absolute;left:22px;top:18px;width:38px;height:38px;border-radius:10px;background:#0e2a47;color:#ffe100;font-style:normal;font-weight:700;display:grid;place-items:center;font-size:14px}
+.pcond b{font-size:16px;color:#0e2a47;margin-bottom:6px}.pcond p{font-size:14.5px;color:#4b525a;line-height:1.55}
 .mft{margin-top:22px;font-size:12px;color:var(--mut,#6b7785);line-height:1.55;border-top:1px solid var(--line);padding-top:14px}
 .mft b{color:var(--ink)}
 .tpq{display:grid;grid-template-columns:180px minmax(0,1fr);gap:20px;align-items:start}
@@ -1001,12 +1014,18 @@ aside nav .sg{color:#ffe600;font-size:11.5px;font-weight:800;letter-spacing:.14e
       <p class="mut" style="max-width:46em">Todo cliente recebe o Raio-X Predial inteiro, sem módulos à parte. A assinatura é mensal e cobrada por torre, conforme o número de unidades de cada uma. Assine direto pelo site e comece a usar na hora.</p>
       <div class="pinc"><b>Incluído em todos os planos</b><ul><li>Levantamento cadastral guiado pelo app, feito pelo zelador ou síndico</li><li>Cadastro de todos os sistemas e plano preventivo NBR 5674</li><li>Avisos de manutenção para zelador e administração</li><li>App do zelador com ronda, tarefas e chamados</li><li>Relatórios com fotos em PDF, enviados por WhatsApp ou e-mail</li><li>Controle de laudos, ART e vencimentos</li><li>Plantas do prédio com os pontos de cada sistema</li><li>QR code por equipamento</li><li>Painel do condômino por link e QR code, com o percentual de manutenções registradas mês a mês</li><li>Índice de Saúde Predial de 0 a 100, acompanhado mês a mês</li><li>Relatórios para conselho e prestação de contas em assembleia</li><li>Gestão de reformas nas unidades (NBR 16280)</li><li>Acessos para síndico, conselho, zelador e equipe</li></ul></div>
       <div class="plans ptw"><div class="plan"><b>Até 100 unidades</b><small>por torre</small><p class="pv">R$ 99,90<span>/mês por torre</span></p><p class="pall">Plataforma completa</p><a class="btn pri" href="#assinar">Assinar com 7 dias grátis</a></div><div class="plan hl"><b>De 101 a 200 unidades</b><small>por torre</small><p class="pv">R$ 149,90<span>/mês por torre</span></p><p class="pall">Plataforma completa</p><a class="btn pri" href="#assinar">Assinar com 7 dias grátis</a></div><div class="plan"><b>Acima de 200 unidades</b><small>por torre</small><p class="pv">R$ 199,90<span>/mês por torre</span></p><p class="pall">Plataforma completa</p><a class="btn pri" href="#assinar">Assinar com 7 dias grátis</a></div></div>
-      <div class="pcond"><div><b>Boleto, Pix ou cartão</b><p>Boleto recorrente todo mês, com Pix no próprio boleto. Nota fiscal enviada após o pagamento.</p></div><div><b>7 dias grátis e arrependimento</b><p>Teste sem pagar nada por 7 dias. Depois de assinar, você pode desistir em até 7 dias e recebe o valor de volta (CDC, art. 49).</p></div></div>
+      <div class="pcond"><div><i class="pci">R$</i><b>Boleto, Pix ou cartão</b><p>Boleto recorrente todo mês, com Pix no próprio boleto. Nota fiscal enviada após o pagamento.</p></div><div><i class="pci">7</i><b>7 dias grátis e arrependimento</b><p>Teste sem pagar nada por 7 dias. Depois de assinar, você pode desistir em até 7 dias e recebe o valor de volta (CDC, art. 49).</p></div></div>
       <div class="pext">
         <div class="pad"><b>Para administradoras</b><p>Um login só para toda a carteira, com cada condomínio e suas torres. Desconto por quantidade de torres: <strong>5 a 9 torres, 10%</strong> · <strong>10 a 19, 15%</strong> · <strong>20 ou mais, 20%</strong>.</p><a class="btn pri" href="#contato">Falar sobre a carteira</a></div>
         <div class="pop"><b>Implantação acompanhada a distância</b><p>O levantamento cadastral é feito pelo próprio condomínio, no app. Durante a implantação, a equipe acompanha por vídeo e WhatsApp, tira dúvidas e confere o cadastro. Sem visita ao local e sem custo extra.</p><a class="btn ghost" href="#contato">Saber como funciona</a></div>
       </div>
-      <p class="note">Exemplo: condomínio com 2 torres de 150 unidades cada, plano anual: 2 × R$ 149,90 = R$ 299,80, com 20% de desconto = R$ 239,84 por mês. Cada torre tem o seu plano de manutenção, porque cada uma tem seus elevadores, bombas e pressurização. Sem pagamento, o acesso é suspenso no fim do teste, e boletos mensais com mais de 10 dias de atraso também suspendem o acesso, sem apagar os dados.</p>
+      <div class="pexm">
+        <div class="pxc"><span class="pxk">Exemplo de cálculo</span><b class="pxt">Condomínio com 2 torres de 150 unidades</b>
+          <ul class="pxr"><li><span>Torre A · 150 unidades</span><em>R$ 149,90</em></li><li><span>Torre B · 150 unidades</span><em>R$ 149,90</em></li><li class="tot"><span>Total por mês</span><em>R$ 299,80</em></li></ul>
+          <p>Cada torre tem o seu plano de manutenção, porque cada uma tem seus elevadores, bombas e pressurização. No painel, o síndico vê o condomínio inteiro e cada torre separada.</p></div>
+        <div class="pxc"><span class="pxk">Regras de acesso</span><b class="pxt">Simples e sem surpresa</b>
+          <ol class="pxs"><li><i>1</i><div><b>7 dias grátis</b><span>Use a plataforma completa antes de pagar.</span></div></li><li><i>2</i><div><b>Fim do teste sem pagamento</b><span>O acesso fica suspenso até a primeira mensalidade ser paga.</span></div></li><li><i>3</i><div><b>Boleto com mais de 10 dias de atraso</b><span>O acesso é suspenso e volta assim que o pagamento é confirmado.</span></div></li><li class="ok"><i>✓</i><div><b>Seus dados ficam guardados</b><span>A suspensão nunca apaga histórico, fotos ou documentos.</span></div></li></ol></div>
+      </div>
       <p class="presp"><b>O que a assinatura cobre:</b> o uso do software Raio-X Predial. Serviços técnicos, como laudos, ART, RRT e TRT, inspeções, o plano de manutenção assinado e a execução das manutenções, são contratados pelo condomínio diretamente com profissionais e empresas habilitados.</p>
     </div>
   </section>
