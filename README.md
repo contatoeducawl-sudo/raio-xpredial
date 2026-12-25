@@ -13,10 +13,10 @@ Plataforma de manutenção predial: site, painel da administração e app do zel
 | Variável | Para quê |
 |---|---|
 | `SITE_URL` | endereço público, `https://raio-xpredial.com.br` |
-| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_SENHA` | banco de dados (na Hostinger, `DB_HOST` é `127.0.0.1`) |
-| `SEGREDO_SITE` | texto aleatório de 32 caracteres ou mais. Não troque depois: ele reconhece quem já usou o teste grátis |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_SENHA` (ou `DB_PASSWORD`) | banco de dados (na Hostinger, `DB_HOST` é `127.0.0.1`) |
+| `SEGREDO_SITE` | opcional. Sem ele, o servidor sorteia um e guarda em `PASTA_ARQUIVOS/.segredo`. Reconhece quem já usou o teste grátis: não troque nem apague |
 | `ADMIN_EMAIL`, `ADMIN_SENHA` | primeiro acesso da administração geral, em `/#plataforma` |
-| `PASTA_ARQUIVOS` | pasta das fotos e PDFs, fora da pasta do site (padrão: `../raiox-arquivos`) |
+| `PASTA_ARQUIVOS` | pasta das fotos e PDFs, fora da pasta do site (padrão: `raiox-arquivos` na pasta pessoal da conta) |
 | `COBRANCA` | `fechada` (padrão, mostra "Em breve") ou `central` (vendas abertas) |
 | `CENTRAL_URL`, `CENTRAL_CHAVE`, `CENTRAL_SEGREDO` | ligação com a WL Central |
 

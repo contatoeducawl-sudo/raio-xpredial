@@ -1,4 +1,7 @@
 /* Configuração do servidor. Tudo vem das variáveis de ambiente; nada secreto fica no código. */
+import { randomBytes } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,15 +18,23 @@ export const config = {
   segredoSite: env.SEGREDO_SITE || '',
   banco: {
     host: env.DB_HOST || '127.0.0.1', port: Number(env.DB_PORT || 3306),
-    database: env.DB_NAME || '', user: env.DB_USER || '', password: env.DB_SENHA || ''
+    database: env.DB_NAME || '', user: env.DB_USER || '', password: env.DB_SENHA || env.DB_PASSWORD || ''
   },
-  arquivos: path.resolve(env.PASTA_ARQUIVOS || path.join(RAIZ, '..', 'raiox-arquivos')),
+  arquivos: path.resolve(env.PASTA_ARQUIVOS || path.join(os.homedir(), 'raiox-arquivos')),
   admin: { email: String(env.ADMIN_EMAIL || '').trim().toLowerCase(), senha: env.ADMIN_SENHA || '' }
 };
 
 export const cookieSeguro = config.site.startsWith('https://');
 
+/* Sem SEGREDO_SITE, o servidor sorteia um na primeira vez e guarda na pasta de arquivos, fora do site e do banco. */
+function segredoGuardado() {
+  const f = path.join(config.arquivos, '.segredo');
+  mkdirSync(config.arquivos, { recursive: true });
+  try { writeFileSync(f, randomBytes(32).toString('hex'), { mode: 0o600, flag: 'wx' }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+  return readFileSync(f, 'utf8').trim();
+}
 export function conferirConfig() {
+  config.segredoSite ||= segredoGuardado();
   const falta = [];
   if (!config.banco.database || !config.banco.user) falta.push('DB_NAME e DB_USER');
   if (config.segredoSite.length < 32) falta.push('SEGREDO_SITE (32 caracteres ou mais)');

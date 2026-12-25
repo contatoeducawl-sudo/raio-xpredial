@@ -435,7 +435,9 @@ const servidor = http.createServer((req, res) => atender(req, res).catch(e => {
 async function primeiroAdministrador() {
   if (await uma("SELECT 1 AS s FROM usuarios WHERE perfil = 'admin' AND removido_em IS NULL LIMIT 1")) return;
   if (!emailOk(config.admin.email)) { console.error('Defina ADMIN_EMAIL e ADMIN_SENHA para criar o primeiro acesso da administração.'); return; }
-  await criarUsuario(pool, { perfil: 'admin', clienteId: null, nome: 'Administrador geral', email: config.admin.email, senha: await embaralharSenha(exigirSenha(config.admin.senha)) });
+  let senha;
+  try { senha = exigirSenha(config.admin.senha); } catch (e) { console.error('ADMIN_SENHA:', e.message); return; }
+  await criarUsuario(pool, { perfil: 'admin', clienteId: null, nome: 'Administrador geral', email: config.admin.email, senha: await embaralharSenha(senha) });
 }
 conferirConfig();
 await criarTabelas(); await prepararPasta(); await primeiroAdministrador(); await prepararPagina();
