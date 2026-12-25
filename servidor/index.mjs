@@ -1,0 +1,448 @@
+/* Servidor do Raio-X Predial: site, login, dados dos prédios, assinatura e Financeiro. */
+import http from 'node:http';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
+import { config, conferirConfig, RAIZ } from './config.mjs';
+import { agora, criarTabelas, hoje, linhas, pool, registrar, transacao, uma } from './banco.mjs';
+import { abrirSessao, codigoPredio, conferirSenha, documentoOk, emailOk, embaralharSenha, exigirSenha, fecharSessao, idOk, ipDe, lerSessao, limitar, novoId, Recusa, txt, zerarLimite } from './seguranca.mjs';
+import * as cobranca from './cobranca.mjs';
+import { DESCONTO_DEMAIS, DIAS_TESTE, FAIXAS, montarCarrinho } from './produtos.mjs';
+import { dadosIniciais, gravarAlteracoes, gravarTorres, lerJson, lerTorres, montarPredio, retratoPublico } from './predios.mjs';
+import { guardarArquivo, lerArquivo, prepararPasta } from './arquivos.mjs';
+
+const FUNCOES = { sindico: 'sindico', subsindico: 'sindico', conselheiro: 'sindico', administradora: 'sindico', zelador: 'zelador', auxiliar: 'zelador' };
+const TIPOS_CLIENTE = ['Administradora', 'Condomínio direto'];
+const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self' mailto:; frame-ancestors 'none'";
+
+/* ---------- respostas ---------- */
+function enviar(req, res, status, corpo, tipo = 'application/json; charset=utf-8', cab = {}) {
+  let b = Buffer.isBuffer(corpo) ? corpo : Buffer.from(typeof corpo === 'string' ? corpo : JSON.stringify(corpo));
+  const h = { 'Content-Type': tipo, 'Cache-Control': 'no-store', ...cab };
+  if (b.length > 1400 && /json|html|javascript|text/.test(tipo) && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) { b = gzipSync(b); h['Content-Encoding'] = 'gzip'; h.Vary = 'Accept-Encoding'; }
+  res.writeHead(status, { ...h, 'Content-Length': b.length });
+  res.end(req.method === 'HEAD' ? undefined : b);
+}
+async function lerCorpo(req, max) {
+  const partes = []; let n = 0;
+  for await (const p of req) { n += p.length; if (n > max) throw new Recusa('Envio grande demais.', 413); partes.push(p); }
+  return Buffer.concat(partes).toString('utf8');
+}
+
+/* ---------- site ---------- */
+let pagina = '', termos = '';
+async function prepararPagina() {
+  const t = await readFile(path.join(RAIZ, 'index.html'), 'utf8');
+  const i = t.indexOf("termos:['"), f = t.indexOf('`]', i);
+  if (i < 0 || f < 0) throw new Error('Termos de uso não encontrados no index.html');
+  termos = t.slice(i, f).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const cfg = { cobranca: cobranca.aberta() ? 'central' : 'fechada', dias_teste: DIAS_TESTE, faixas: FAIXAS.map(x => [Number.isFinite(x.ate) ? x.ate : 1e9, x.valor, x.rotulo]), desconto: DESCONTO_DEMAIS };
+  pagina = t.replace('<head>', `<head>\n<meta name="rx-servidor" content="${JSON.stringify(cfg).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">`);
+}
+const MIMES = { '.jpg': 'image/jpeg', '.png': 'image/png', '.js': 'text/javascript; charset=utf-8' };
+async function estatico(req, res, url) {
+  const p = url.pathname;
+  if (p === '/' || p === '/index.html') return enviar(req, res, 200, pagina, 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache' });
+  if (p === '/exemplo-relatorio-assembleia.pdf') return enviar(req, res, 200, await readFile(path.join(RAIZ, p)), 'application/pdf', { 'Cache-Control': 'public, max-age=86400' });
+  if (p === '/obrigado') { res.writeHead(302, { Location: '/#obrigado', 'Cache-Control': 'no-store' }); return res.end(); }
+  if (/^\/(img|vendor)\/[\w-]+(\.[\w-]+)*\.(jpg|png|js)$/.test(p)) {
+    try { return enviar(req, res, 200, await readFile(path.join(RAIZ, p)), MIMES[path.extname(p)], { 'Cache-Control': 'public, max-age=86400' }); } catch { /* não existe */ }
+  }
+  enviar(req, res, 404, 'Página não encontrada.', 'text/plain; charset=utf-8');
+}
+
+/* ---------- quem pode o quê (sempre conferido aqui, nunca no navegador) ---------- */
+const soAdmin = u => { if (u?.perfil !== 'admin') throw new Recusa('Acesso restrito.', 403); };
+const clienteDe = id => uma('SELECT * FROM clientes WHERE id = ? AND removido_em IS NULL', [id]);
+/* Quem cuida da assinatura: a administradora, ou o síndico do condomínio que contrata direto. */
+const cuidaDaAssinatura = (u, cli) => !!cli && (u.perfil === 'adm' || (u.perfil === 'sindico' && ['sindico', 'subsindico'].includes(u.funcao) && cli.tipo === 'Condomínio direto'));
+async function exigirResponsavel(u) {
+  const cli = u?.cliente_id && await clienteDe(u.cliente_id);
+  if (!cuidaDaAssinatura(u, cli)) throw new Recusa('Só o responsável pela assinatura pode fazer isso.', 403);
+  return cli;
+}
+async function predioDe(u, id) {
+  const p = idOk(id) && await uma('SELECT * FROM predios WHERE id = ? AND removido_em IS NULL', [id]);
+  if (!p || !(u.perfil === 'admin' || (u.perfil === 'adm' ? p.cliente_id === u.cliente_id : p.id === u.predio_id))) throw new Recusa('Prédio não encontrado.', 404);
+  return p;
+}
+async function exigirAcesso(u) {
+  if (u.perfil !== 'admin' && !await cobranca.temAcesso(u.cliente_id)) throw new Recusa('Acesso suspenso.', 402);
+}
+async function cuidaDePessoas(u, predioId) {
+  const p = await predioDe(u, predioId);
+  if (!(u.perfil === 'admin' || u.perfil === 'adm' || (u.perfil === 'sindico' && ['sindico', 'subsindico'].includes(u.funcao)))) throw new Recusa('Só o síndico ou a administração cuida dos acessos.', 403);
+  await exigirAcesso(u);
+  return p;
+}
+
+/* ---------- montagem do que a tela recebe ---------- */
+const ST = { teste: 'Teste', ativa: 'Ativa', paga: 'Ativa', atrasada: 'Em atraso', vencida: 'Em atraso', aguardando: 'Aguardando pagamento', cancelada: 'Cancelada' };
+const pessoasDe = async id => (await linhas("SELECT id, nome, funcao AS papel FROM usuarios WHERE predio_id = ? AND removido_em IS NULL ORDER BY perfil = 'zelador', criado_em", [id]));
+async function clienteParaTela(cli, completo) {
+  const p = await cobranca.assinaturaAtual(cli.id), acesso = await cobranca.temAcesso(cli.id);
+  const r = { id: cli.id, tipo: cli.tipo, nome: cli.nome, resp: cli.resp, plano: p ? 'Assinatura mensal por torre' : '', valor: p && !['cancelada', 'estornada'].includes(p.situacao) ? Number(p.valor) : '',
+    venc: p?.vencimento ?? '', st: p ? (acesso ? ST[p.situacao] ?? p.situacao : 'Suspensa') : 'Sem assinatura', acesso };
+  if (completo) Object.assign(r, { cnpj: cli.doc_final ? 'final ' + cli.doc_final : '', email: cli.email, tel: cli.tel, div: cli.divulgar ? 'sim' : '', nsite: cli.nome_site, logo: cli.logo ? 'api/logo/' + cli.logo : '', aceite: cli.aceite ? JSON.parse(cli.aceite) : null });
+  return r;
+}
+async function sessaoParaTela(u) {
+  if (!u) return null;
+  const p = u.predio_id && await uma('SELECT nome FROM predios WHERE id = ?', [u.predio_id]);
+  const cli = u.cliente_id && await clienteDe(u.cliente_id);
+  return { p: u.perfil, uid: u.id, cid: u.cliente_id ?? '', bid: u.predio_id ?? '', nome: u.nome, funcao: u.funcao, resp: cuidaDaAssinatura(u, cli),
+    label: u.perfil === 'admin' ? 'Administrador geral' : u.perfil === 'adm' ? cli.nome : `${u.nome} · ${p.nome}` };
+}
+async function predioParaTela(u, p) {
+  const cli = await clienteDe(p.cliente_id), s = await clienteParaTela(cli, false);
+  return montarPredio(p, { pessoas: u.perfil === 'zelador' ? [] : await pessoasDe(p.id), situacao: s.st });
+}
+const prediosDe = u => u.perfil === 'admin' ? linhas('SELECT * FROM predios WHERE removido_em IS NULL ORDER BY criado_em')
+  : u.perfil === 'adm' ? linhas('SELECT * FROM predios WHERE cliente_id = ? AND removido_em IS NULL ORDER BY criado_em', [u.cliente_id])
+    : linhas('SELECT * FROM predios WHERE id = ? AND removido_em IS NULL', [u.predio_id]);
+async function estado(u) {
+  if (!u) return { sess: null };
+  const sess = await sessaoParaTela(u), adm = u.perfil === 'admin';
+  const clis = adm ? await linhas('SELECT * FROM clientes WHERE removido_em IS NULL ORDER BY criado_em') : [await clienteDe(u.cliente_id)];
+  const clientes = await Promise.all(clis.map(c => clienteParaTela(c, adm || sess.resp)));
+  const acesso = adm || clientes[0].acesso;
+  const st = new Map(clientes.map(c => [c.id, c.st]));
+  const predios = acesso ? await Promise.all((await prediosDe(u)).map(async p => montarPredio(p, { pessoas: u.perfil === 'zelador' ? [] : await pessoasDe(p.id), situacao: st.get(p.cliente_id) }))) : [];
+  const log = adm ? (await linhas('SELECT r.em, r.usuario, r.acao, p.nome FROM registros r LEFT JOIN predios p ON p.id = r.predio_id ORDER BY r.id DESC LIMIT 150')).reverse()
+    .map(r => ({ t: new Date(r.em.replace(' ', 'T') + 'Z').toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }), u: r.usuario, b: r.nome ?? '', a: r.acao })) : [];
+  return { sess, acesso, clientes, predios, log };
+}
+async function assinaturaParaTela(cli) {
+  const p = await cobranca.assinaturaAtual(cli.id), l = await linhas("SELECT * FROM pedidos WHERE cliente_id = ? AND situacao <> 'recusada' ORDER BY criado_em DESC", [cli.id]);
+  const torres = await cobranca.torresCobradas(cli.id), car = montarCarrinho(torres);
+  const usou = l.some(x => x.teste_ate);
+  return { cobranca: cobranca.aberta() ? 'central' : 'fechada', acesso: await cobranca.temAcesso(cli.id), atual: p && cobranca.retratoPedido(p), pedidos: l.map(cobranca.retratoPedido), carrinho: car, dias_teste: usou ? 0 : DIAS_TESTE,
+    torres: torres.map(t => ({ predio_id: t.predio_id, predio: t.predio, id: t.id, nome: t.nome, unid: t.unidades, pav: t.pavimentos, valor: montarCarrinho([t]).subtotal })) };
+}
+
+/* ---------- criação ---------- */
+async function criarPredio(c, clienteId, dados, torres, { id = novoId(), liberado }) {
+  const d = dadosIniciais(dados), nome = txt(d.nome);
+  if (!nome) throw new Recusa('Informe o nome do prédio.');
+  d.nome = nome; delete d.pub;
+  await c.query('INSERT INTO predios (id, cliente_id, codigo, nome, dados, liberado_em, criado_em) VALUES (?,?,?,?,?,?,?)', [id, clienteId, codigoPredio(), nome, JSON.stringify(d), liberado ? agora() : null, agora()]);
+  await gravarTorres(id, torres, c);
+  return id;
+}
+async function criarUsuario(c, { perfil, funcao = '', clienteId, predioId = null, nome, email = null, senha }) {
+  const id = novoId();
+  try { await c.query('INSERT INTO usuarios (id, perfil, funcao, cliente_id, predio_id, nome, email, senha, criado_em) VALUES (?,?,?,?,?,?,?,?,?)', [id, perfil, funcao, clienteId, predioId, nome, email, senha, agora()]); }
+  catch (e) { if (e.code === 'ER_DUP_ENTRY') throw new Recusa('Este e-mail já tem uma conta. Entre com ela para continuar.', 409, { existe: true }); throw e; }
+  return id;
+}
+/* O CPF de quem aceita entra só mascarado, com os 2 últimos números. */
+function montarAceite(cli, a, req) {
+  const nome = txt(a?.nome), cpf = String(a?.cpf ?? '').replace(/\D/g, '');
+  if (nome.split(' ').length < 2) throw new Recusa('Informe o nome completo de quem aceita o contrato.');
+  if (cpf.length !== 11 || !documentoOk(cpf)) throw new Recusa('CPF de quem aceita o contrato inválido.', 422);
+  if (a.ok !== true) throw new Recusa('É preciso ler e aceitar os Termos de uso.');
+  const em = new Date().toISOString(), masc = `***.***.***-${cpf.slice(-2)}`;
+  return JSON.stringify({ nome, cpf: masc, cargo: txt(a.cargo, 80), email: cli.email, prazo: 1, ini: hoje(), fim: hoje(30), data: em, ver: '1.1', ua: txt(req.headers['user-agent'], 200),
+    hash: createHash('sha256').update([termos, cli.id, nome, masc, em].join('|')).digest('hex') });
+}
+
+/* ---------- rotas ---------- */
+const rotas = [];
+const rota = (metodo, caminho, fn, op = {}) => rotas.push({ metodo, re: new RegExp('^' + caminho.replace(/:(\w+)/g, '(?<$1>[\\w-]{1,64})') + '$'), fn, publico: !!op.publico, max: op.max ?? 2e5 });
+const pub = { publico: true };
+
+rota('GET', '/api/estado', ({ u }) => { if (u) cobranca.conferirCliente(u.cliente_id).catch(e => console.error('conferência', e.message)); return estado(u); }, pub);
+rota('GET', '/api/versoes', async ({ u }) => { await exigirAcesso(u); return Object.fromEntries((await prediosDe(u)).map(p => [p.id, p.versao])); });
+rota('GET', '/api/divulgar', async () => (await linhas('SELECT nome, nome_site, logo FROM clientes WHERE divulgar = 1 AND removido_em IS NULL')).map(c => ({ nome: c.nome_site || c.nome, logo: c.logo ? 'api/logo/' + c.logo : '' })), pub);
+rota('GET', '/api/condomino/:tk', async ({ q }) => {
+  const p = await uma('SELECT * FROM predios WHERE token_publico = ? AND removido_em IS NULL', [q.tk]);
+  if (!p || !await cobranca.temAcesso(p.cliente_id)) throw new Recusa('Painel indisponível.', 404);
+  return retratoPublico(p);
+}, pub);
+
+/* entrada */
+rota('POST', '/api/entrada/predio', async ({ b, req }) => {
+  limitar('cod:' + ipDe(req), 30, 15);
+  const p = await uma('SELECT id, nome FROM predios WHERE codigo = ? AND removido_em IS NULL', [txt(b.codigo, 12).toUpperCase()]);
+  if (!p) throw new Recusa('Código do prédio não encontrado. Confira com a administração.', 404);
+  return { nome: p.nome, pessoas: (await pessoasDe(p.id)).map(x => ({ ...x, perfil: FUNCOES[x.papel] })) };
+}, pub);
+rota('POST', '/api/entrar', async ({ b, req, res }) => {
+  const perfil = String(b.perfil), email = txt(b.email).toLowerCase(), alvo = 'login:' + (email || txt(b.pessoa, 32)), ip = 'ip:' + ipDe(req);
+  limitar(ip, 60, 15); limitar(alvo, 8, 15);
+  const u = email ? await uma('SELECT * FROM usuarios WHERE email = ? AND perfil = ? AND removido_em IS NULL', [email, perfil])
+    : await uma('SELECT u.* FROM usuarios u JOIN predios p ON p.id = u.predio_id WHERE u.id = ? AND p.codigo = ? AND u.perfil = ? AND u.removido_em IS NULL AND p.removido_em IS NULL', [txt(b.pessoa, 32), txt(b.codigo, 12).toUpperCase(), perfil]);
+  if (!await conferirSenha(b.senha, u?.senha)) throw new Recusa(email ? 'E-mail ou senha incorretos.' : 'Senha incorreta. Peça uma nova senha à administração.', 401);
+  zerarLimite(alvo);
+  await abrirSessao(u.id, res);
+  await registrar(u, 'Entrou no sistema');
+  return { ok: true };
+}, pub);
+rota('POST', '/api/sair', async ({ u, req, res }) => { if (u) await registrar(u, 'Saiu do sistema'); await fecharSessao(req, res); return { ok: true }; }, pub);
+rota('POST', '/api/minha-senha', async ({ u, b, res }) => {
+  limitar('senha:' + u.id, 8, 15);
+  if (!await conferirSenha(b.atual, u.senha)) throw new Recusa('A senha atual não confere.', 403);
+  await pool.query('UPDATE usuarios SET senha = ? WHERE id = ?', [await embaralharSenha(exigirSenha(b.nova)), u.id]);
+  await pool.query('DELETE FROM sessoes WHERE usuario_id = ?', [u.id]);
+  await abrirSessao(u.id, res);
+  return { ok: true };
+});
+
+/* assinar pelo site: cria a conta e o pedido; depois chama a central */
+rota('POST', '/api/assinar', async ({ b, req, res }) => {
+  if (!cobranca.aberta()) throw new Recusa(cobranca.FECHADA, 403, { fechada: true });
+  const nome = txt(b.nome), resp = txt(b.resp), email = txt(b.email).toLowerCase(), tel = txt(b.tel, 40), senha = exigirSenha(b.senha);
+  if (nome.length < 3) throw new Recusa('Informe o nome do condomínio.');
+  if (!emailOk(email)) throw new Recusa('E-mail inválido.');
+  if (tel.replace(/\D/g, '').length < 10) throw new Recusa('Informe o celular com DDD.');
+  if (!documentoOk(b.documento)) throw new Recusa('CPF ou CNPJ inválido. Confira os números.', 422);
+  const torres = lerTorres(b.torres), cli = { id: novoId(), nome, email, tel, tipo: 'Condomínio direto' };
+  const aceite = montarAceite(cli, { ...b.aceite, nome: resp, cargo: 'Síndico' }, req);
+  limitar('assinar:' + ipDe(req), 20, 60);
+  let u = await uma('SELECT * FROM usuarios WHERE email = ? AND removido_em IS NULL', [email]);
+  if (!u) {
+    const hash = await embaralharSenha(senha);
+    try {
+      await transacao(async c => {
+        await c.query('INSERT INTO clientes (id, tipo, nome, resp, email, tel, aceite, criado_em) VALUES (?,?,?,?,?,?,?,?)', [cli.id, cli.tipo, nome, resp, email, tel, aceite, agora()]);
+        const pid = await criarPredio(c, cli.id, { ...b.predio, nome }, torres, { liberado: true });
+        await criarUsuario(c, { perfil: 'sindico', funcao: 'sindico', clienteId: cli.id, predioId: pid, nome: resp, email, senha: hash });
+      });
+    } catch (e) { if (!e.extra?.existe) throw e; }
+    u = await uma('SELECT * FROM usuarios WHERE email = ? AND removido_em IS NULL', [email]);
+  }
+  /* Segundo clique ou nova tentativa: segue com a mesma conta, desde que a senha seja a dela. */
+  limitar('login:' + email, 8, 15);
+  if (!await conferirSenha(senha, u.senha)) throw new Recusa('Este e-mail já tem uma conta. Entre com ela para continuar.', 409, { existe: true });
+  const cliente = await exigirResponsavel(u);
+  await abrirSessao(u.id, res);
+  zerarLimite('login:' + email);
+  try {
+    const p = await cobranca.comprar({ usuario: u, cliente, documento: b.documento, forma: b.forma, chave: b.chave });
+    await registrar(u, 'Nova assinatura pelo site');
+    return { conta: true, assinatura: cobranca.retratoPedido(p) };
+  } catch (e) { if (e instanceof Recusa) e.extra = { ...e.extra, conta: true }; throw e; }
+}, { publico: true, max: 3e6 });
+
+/* assinatura do cliente */
+rota('GET', '/api/assinatura', async ({ u }) => assinaturaParaTela(await exigirResponsavel(u)));
+rota('POST', '/api/assinatura/comprar', async ({ u, b, req }) => {
+  const cli = await exigirResponsavel(u);
+  if (!cobranca.aberta()) throw new Recusa(cobranca.FECHADA, 403, { fechada: true });
+  if (!cli.aceite) await pool.query('UPDATE clientes SET aceite = ? WHERE id = ?', [montarAceite(cli, b.aceite, req), cli.id]);
+  const p = await cobranca.comprar({ usuario: u, cliente: cli, documento: b.documento, forma: b.forma, chave: b.chave });
+  await registrar(u, 'Assinou a plataforma');
+  return cobranca.retratoPedido(p);
+});
+rota('POST', '/api/assinatura/conferir', async ({ u }) => {
+  if (!u.cliente_id) throw new Recusa('Sem assinatura nesta conta.', 404);
+  limitar('conferir:' + u.id, 30, 10);
+  const falhas = await cobranca.conferirCliente(u.cliente_id, true);
+  const p = await cobranca.assinaturaAtual(u.cliente_id);
+  return { acesso: await cobranca.temAcesso(u.cliente_id), situacao: p?.situacao ?? null, conferido: falhas === 0 };
+});
+const pedidoDoCliente = async (u, ref) => {
+  const cli = await exigirResponsavel(u), p = await uma('SELECT * FROM pedidos WHERE referencia = ? AND cliente_id = ?', [ref, cli.id]);
+  if (!p) throw new Recusa('Pedido não encontrado.', 404);
+  return [cli, p];
+};
+rota('POST', '/api/assinatura/:ref/cancelar', async ({ u, q }) => { const [cli, p] = await pedidoDoCliente(u, q.ref); await cobranca.cancelar(p); await registrar(u, 'Cancelou a assinatura'); return assinaturaParaTela(cli); });
+rota('POST', '/api/assinatura/:ref/reembolsar', async ({ u, q }) => { const [cli, p] = await pedidoDoCliente(u, q.ref); await cobranca.reembolsar(p); await registrar(u, 'Pediu reembolso'); return assinaturaParaTela(cli); });
+rota('POST', '/api/predios/:id/torres', async ({ u, q, b }) => {
+  const p = await predioDe(u, q.id);
+  if (u.perfil !== 'admin') await exigirResponsavel(u);
+  const torres = lerTorres(b.torres);
+  await cobranca.mudarTorres(p.cliente_id, c => gravarTorres(p.id, torres, c));
+  await pool.query('UPDATE predios SET versao = versao + 1 WHERE id = ?', [p.id]);
+  await registrar(u, `Mudou as torres: ${torres.map(t => `${t.nome} (${t.unidades})`).join(', ')}`, p.id);
+  return { ok: true };
+});
+
+/* prédios */
+rota('GET', '/api/predios/:id', async ({ u, q, url }) => {
+  const p = await predioDe(u, q.id);
+  /* Com o acesso suspenso, o responsável ainda pode baixar uma cópia dos próprios dados. */
+  if (url.searchParams.has('copia')) { if (u.perfil !== 'admin') await exigirResponsavel(u); } else await exigirAcesso(u);
+  return predioParaTela(u, p);
+});
+rota('GET', '/api/meus-predios', async ({ u }) => { await exigirResponsavel(u); return (await prediosDe(u)).map(p => p.id); });
+rota('POST', '/api/predios', async ({ u, b }) => {
+  const adm = u.perfil === 'admin';
+  if (!adm && u.perfil !== 'adm') throw new Recusa('Só a administradora cadastra prédios.', 403);
+  await exigirAcesso(u);
+  const cli = await clienteDe(adm ? txt(b.cliente, 32) : u.cliente_id);
+  if (!cli) throw new Recusa('Escolha o cliente.');
+  const torres = lerTorres(b.torres);
+  const id = await cobranca.mudarTorres(cli.id, c => criarPredio(c, cli.id, b.predio, torres, { liberado: adm }));
+  await registrar(u, `Prédio cadastrado${adm ? '' : ' (aguardando liberação)'}`, id);
+  return predioParaTela(u, await predioDe(u, id));
+}, { max: 3e6 });
+rota('POST', '/api/predios/:id/alteracoes', async ({ u, q, b }) => { await predioDe(u, q.id); await exigirAcesso(u); return { versao: await gravarAlteracoes(u, q.id, b) }; }, { max: 6e6 });
+rota('POST', '/api/predios/:id/liberar', async ({ u, q }) => {
+  soAdmin(u); const p = await predioDe(u, q.id);
+  await cobranca.mudarTorres(p.cliente_id, c => c.query('UPDATE predios SET liberado_em = COALESCE(liberado_em, ?), versao = versao + 1 WHERE id = ?', [agora(), p.id]));
+  await registrar(u, 'Prédio liberado', p.id); return { ok: true };
+});
+rota('POST', '/api/predios/:id/remover', async ({ u, q }) => {
+  soAdmin(u); const p = await predioDe(u, q.id);
+  await cobranca.mudarTorres(p.cliente_id, c => c.query('UPDATE predios SET removido_em = ?, token_publico = NULL WHERE id = ?', [agora(), p.id]));
+  await registrar(u, 'Prédio retirado da plataforma', p.id); return { ok: true };
+});
+rota('POST', '/api/registro', async ({ u, b }) => { limitar('reg:' + u.id, 600, 10); if (b.predio) await predioDe(u, b.predio); await registrar(u, txt(b.acao, 300), b.predio || null); return { ok: true }; });
+
+/* pessoas */
+rota('POST', '/api/predios/:id/pessoas', async ({ u, q, b }) => {
+  const p = await cuidaDePessoas(u, q.id), funcao = String(b.papel), nome = txt(b.nome);
+  if (!Object.hasOwn(FUNCOES, funcao)) throw new Recusa('Escolha a função.');
+  if (!nome) throw new Recusa('Informe o nome.');
+  await criarUsuario(pool, { perfil: FUNCOES[funcao], funcao, clienteId: p.cliente_id, predioId: p.id, nome, senha: await embaralharSenha(exigirSenha(b.senha)) });
+  await registrar(u, 'Acesso criado para ' + nome, p.id);
+  return pessoasDe(p.id);
+});
+const pessoaDe = async (u, id) => {
+  const x = await uma('SELECT * FROM usuarios WHERE id = ? AND predio_id IS NOT NULL AND removido_em IS NULL', [id]);
+  if (!x) throw new Recusa('Pessoa não encontrada.', 404);
+  await cuidaDePessoas(u, x.predio_id);
+  return x;
+};
+rota('POST', '/api/pessoas/:id/senha', async ({ u, q, b }) => {
+  const x = await pessoaDe(u, q.id);
+  await pool.query('UPDATE usuarios SET senha = ? WHERE id = ?', [await embaralharSenha(exigirSenha(b.senha)), x.id]);
+  if (x.id !== u.id) await pool.query('DELETE FROM sessoes WHERE usuario_id = ?', [x.id]);
+  await registrar(u, 'Trocou a senha de ' + x.nome, x.predio_id); return { ok: true };
+});
+rota('POST', '/api/pessoas/:id/remover', async ({ u, q }) => {
+  const x = await pessoaDe(u, q.id);
+  if (x.id === u.id) throw new Recusa('Você não pode remover o próprio acesso.');
+  await pool.query('UPDATE usuarios SET removido_em = ?, email = NULL WHERE id = ?', [agora(), x.id]);
+  await pool.query('DELETE FROM sessoes WHERE usuario_id = ?', [x.id]);
+  await registrar(u, 'Removeu o acesso de ' + x.nome, x.predio_id); return pessoasDe(x.predio_id);
+});
+
+/* arquivos */
+rota('POST', '/api/arquivos', async ({ u, b }) => {
+  const p = await predioDe(u, b.predio); await exigirAcesso(u); limitar('arq:' + u.id, 400, 60);
+  return { url: 'api/arquivos/' + await guardarArquivo(u, p.cliente_id, p.id, b.dados) };
+}, { max: 9e6 });
+async function entregar(req, res, a, publico = false) {
+  let b; try { b = await lerArquivo(a); } catch { throw new Recusa('Arquivo não encontrado.', 404); }
+  enviar(req, res, 200, b, a.tipo, { 'Cache-Control': publico ? 'public, max-age=3600' : 'private, max-age=86400', 'Content-Security-Policy': "default-src 'none'; sandbox", ...(a.tipo === 'application/pdf' ? { 'Content-Disposition': 'attachment' } : {}) });
+}
+rota('GET', '/api/arquivos/:id', async ({ u, q, req, res }) => {
+  const a = await uma('SELECT * FROM arquivos WHERE id = ? AND predio_id IS NOT NULL', [q.id]);
+  if (!a) throw new Recusa('Arquivo não encontrado.', 404);
+  await predioDe(u, a.predio_id);
+  if (u.perfil !== 'admin' && !await cobranca.temAcesso(u.cliente_id)) await exigirResponsavel(u);
+  await entregar(req, res, a);
+});
+rota('GET', '/api/logo/:id', async ({ q, req, res }) => {
+  const a = await uma('SELECT a.* FROM arquivos a JOIN clientes c ON c.logo = a.id WHERE a.id = ? AND c.divulgar = 1 AND c.removido_em IS NULL', [q.id]);
+  if (!a) throw new Recusa('Arquivo não encontrado.', 404);
+  await entregar(req, res, a, true);
+}, pub);
+
+/* administração geral: clientes */
+function lerCliente(b) {
+  const c = { tipo: TIPOS_CLIENTE.includes(b.tipo) ? b.tipo : TIPOS_CLIENTE[0], nome: txt(b.nome), resp: txt(b.resp), email: txt(b.email).toLowerCase(), tel: txt(b.tel, 40), divulgar: b.div === 'sim' ? 1 : 0, nome_site: txt(b.nsite) };
+  if (c.nome.length < 3) throw new Recusa('Informe o nome do cliente.');
+  if (!emailOk(c.email)) throw new Recusa('Informe um e-mail válido: ele é usado na cobrança e no login.');
+  return c;
+}
+async function acessoAdministradora(c, id, d, senha) {
+  if (d.tipo !== 'Administradora') return;
+  const ja = await uma("SELECT * FROM usuarios WHERE cliente_id = ? AND perfil = 'adm' AND removido_em IS NULL", [id], c);
+  if (!ja) return criarUsuario(c, { perfil: 'adm', clienteId: id, nome: d.resp || d.nome, email: d.email, senha: await embaralharSenha(exigirSenha(senha)) });
+  try { await c.query('UPDATE usuarios SET nome = ?, email = ?, senha = ? WHERE id = ?', [d.resp || d.nome, d.email, senha ? await embaralharSenha(exigirSenha(senha)) : ja.senha, ja.id]); }
+  catch (e) { if (e.code === 'ER_DUP_ENTRY') throw new Recusa('Este e-mail já é usado em outra conta.', 409); throw e; }
+  if (senha) await c.query('DELETE FROM sessoes WHERE usuario_id = ?', [ja.id]);
+}
+rota('POST', '/api/admin/clientes', async ({ u, b }) => {
+  soAdmin(u); const d = lerCliente(b), id = novoId();
+  await transacao(async c => { await c.query('INSERT INTO clientes SET ?, id = ?, criado_em = ?', [d, id, agora()]); await acessoAdministradora(c, id, d, b.senha); });
+  await registrar(u, 'Cliente cadastrado: ' + d.nome); return { id };
+});
+rota('POST', '/api/admin/clientes/:id', async ({ u, q, b }) => {
+  soAdmin(u); const cli = await clienteDe(q.id); if (!cli) throw new Recusa('Cliente não encontrado.', 404);
+  const d = lerCliente({ ...b, tipo: cli.tipo });
+  await transacao(async c => { await c.query('UPDATE clientes SET ? WHERE id = ?', [d, cli.id]); await acessoAdministradora(c, cli.id, d, b.senha); });
+  await registrar(u, 'Cliente alterado: ' + d.nome); return { id: cli.id };
+});
+rota('POST', '/api/admin/clientes/:id/remover', async ({ u, q }) => {
+  soAdmin(u);
+  if (await uma('SELECT 1 AS s FROM predios WHERE cliente_id = ? AND removido_em IS NULL LIMIT 1', [q.id])) throw new Recusa('Exclua os prédios deste cliente antes de excluí-lo.', 409);
+  if (await uma("SELECT 1 AS s FROM pedidos WHERE cliente_id = ? AND situacao NOT IN ('cancelada','estornada','recusada') LIMIT 1", [q.id])) throw new Recusa('Cancele a assinatura deste cliente antes de excluí-lo.', 409);
+  await pool.query('UPDATE clientes SET removido_em = ?, divulgar = 0 WHERE id = ?', [agora(), q.id]); return { ok: true };
+});
+rota('POST', '/api/admin/clientes/:id/logo', async ({ u, q, b }) => {
+  soAdmin(u); const cli = await clienteDe(q.id); if (!cli) throw new Recusa('Cliente não encontrado.', 404);
+  if (!/^data:image\//.test(b.dados ?? '')) throw new Recusa('Envie uma imagem.');
+  const id = await guardarArquivo(u, cli.id, null, b.dados);
+  await pool.query('UPDATE clientes SET logo = ? WHERE id = ?', [id, cli.id]); return { url: 'api/logo/' + id };
+}, { max: 9e6 });
+
+/* administração geral: Financeiro */
+const SITUACOES = ['aberta', 'aguardando', 'paga', 'ativa', 'teste', 'vencida', 'atrasada', 'devolvendo', 'estornada', 'contestada', 'cancelada'];
+rota('GET', '/api/admin/resumo', async ({ u, url }) => { soAdmin(u); const mes = url.searchParams.get('mes') ?? ''; return cobranca.resumoNaCentral(/^\d{4}-\d\d$/.test(mes) ? mes : hoje().slice(0, 7)); });
+rota('GET', '/api/admin/vendas', async ({ u, url }) => {
+  soAdmin(u); const f = {}, p = url.searchParams;
+  if (SITUACOES.includes(p.get('situacao'))) f.situacao = p.get('situacao');
+  for (const k of ['email', 'referencia']) if (p.get(k)) f[k] = txt(p.get(k)); if (f.email) f.email = f.email.toLowerCase();
+  for (const k of ['de', 'ate']) if (/^\d{4}-\d\d-\d\d$/.test(p.get(k) ?? '')) f[k] = p.get(k);
+  f.pagina = String(Math.max(1, Math.trunc(Number(p.get('pagina'))) || 1));
+  const r = await cobranca.listarNaCentral(f), refs = r.vendas.map(v => v.referencia);
+  const meus = new Map((refs.length ? await linhas('SELECT * FROM pedidos WHERE referencia IN (?)', [refs]) : []).map(x => [x.referencia, x]));
+  return { ...r, vendas: r.vendas.map(v => { const m = meus.get(v.referencia), x = m && cobranca.retratoPedido(m); return { ...v, cid: m?.cliente_id ?? '', pode_cancelar: !!x?.pode_cancelar, pode_estornar: !!m && !!v.pago_em && !['estornada', 'devolvendo', 'cancelada'].includes(v.situacao) }; }) };
+});
+const pedidoAdmin = async (u, ref) => { soAdmin(u); const p = await uma('SELECT * FROM pedidos WHERE referencia = ?', [ref]); if (!p) throw new Recusa('Este pedido não é do site. Use a WL Central.', 404); return p; };
+rota('POST', '/api/admin/vendas/:ref/cancelar', async ({ u, q }) => { const p = await pedidoAdmin(u, q.ref); await cobranca.cancelar(p); await registrar(u, 'Financeiro: cancelou ' + p.referencia); return { ok: true }; });
+rota('POST', '/api/admin/vendas/:ref/estornar', async ({ u, q }) => { const p = await pedidoAdmin(u, q.ref); await cobranca.reembolsar(p, true); await registrar(u, 'Financeiro: estornou ' + p.referencia); return { ok: true }; });
+rota('GET', '/api/admin/ligacao', async ({ u }) => { soAdmin(u); return { ...await cobranca.testarLigacao(), cobranca: config.cobranca, avisos: config.site + '/api/avisos-central' }; });
+rota('POST', '/api/admin/produtos', async ({ u }) => { soAdmin(u); const r = await cobranca.enviarProdutos(); await registrar(u, 'Enviou os produtos para a central'); return r; });
+
+/* ---------- atendimento ---------- */
+const mesmaOrigem = req => { const o = req.headers.origin; if (!o) return true; try { return new URL(o).host === req.headers.host || o === config.site; } catch { return false; } };
+async function atender(req, res) {
+  const url = new URL(req.url, 'http://site');
+  res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin'); res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Content-Security-Policy', CSP); if (config.site.startsWith('https:')) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  /* Avisos da central: sem login, porque quem protege é a assinatura. O corpo é lido cru. */
+  if (url.pathname === '/api/avisos-central') {
+    if (req.method !== 'POST') return enviar(req, res, 405, '', 'text/plain');
+    return enviar(req, res, await receberAviso(await lerCorpo(req, 1e6), req.headers), '', 'text/plain');
+  }
+  if (!url.pathname.startsWith('/api/')) return ['GET', 'HEAD'].includes(req.method) ? estatico(req, res, url) : enviar(req, res, 405, '', 'text/plain');
+  const r = rotas.find(x => x.metodo === req.method && x.re.test(url.pathname));
+  if (!r) throw new Recusa('Endereço não encontrado.', 404);
+  let b = {};
+  if (req.method === 'POST') {
+    if (!mesmaOrigem(req) || !/^application\/json\b/.test(req.headers['content-type'] ?? '')) throw new Recusa('Pedido recusado.', 403);
+    try { b = lerJson(await lerCorpo(req, r.max) || '{}'); } catch (e) { if (e instanceof Recusa) throw e; throw new Recusa('Pedido em formato inválido.'); }
+    if (!b || typeof b !== 'object' || Array.isArray(b)) throw new Recusa('Pedido em formato inválido.');
+  }
+  const u = await lerSessao(req);
+  if (!u && !r.publico) throw new Recusa('Entre na sua conta para continuar.', 401);
+  const saida = await r.fn({ u, b, q: r.re.exec(url.pathname).groups ?? {}, url, req, res });
+  if (!res.headersSent) enviar(req, res, 200, saida ?? { ok: true });
+}
+const receberAviso = cobranca.receberAviso;
+const servidor = http.createServer((req, res) => atender(req, res).catch(e => {
+  if (!(e instanceof Recusa)) console.error('falha', req.method, String(req.url).split('?')[0], e.code ?? '', e.message);
+  if (res.headersSent) return res.destroy();
+  enviar(req, res, e instanceof Recusa ? e.status : 500, { erro: e instanceof Recusa ? e.message : 'Algo deu errado aqui. Tente de novo em instantes.', ...(e instanceof Recusa ? e.extra : {}) });
+}));
+
+async function primeiroAdministrador() {
+  if (await uma("SELECT 1 AS s FROM usuarios WHERE perfil = 'admin' AND removido_em IS NULL LIMIT 1")) return;
+  if (!emailOk(config.admin.email)) { console.error('Defina ADMIN_EMAIL e ADMIN_SENHA para criar o primeiro acesso da administração.'); return; }
+  let senha;
+  try { senha = exigirSenha(config.admin.senha); } catch (e) { console.error('ADMIN_SENHA:', e.message); return; }
+  await criarUsuario(pool, { perfil: 'admin', clienteId: null, nome: 'Administrador geral', email: config.admin.email, senha: await embaralharSenha(senha) });
+}
+conferirConfig();
+await criarTabelas(); await prepararPasta(); await primeiroAdministrador(); await prepararPagina();
+servidor.listen(config.porta, () => console.log(`Raio-X Predial no ar na porta ${config.porta}. Cobrança: ${cobranca.aberta() ? 'central' : 'fechada'}.`));
+if (cobranca.central) cobranca.enviarProdutos().then(r => console.log('Produtos enviados à central:', r.ativos), e => console.error('Produtos não enviados:', e.message));
+const diaria = () => cobranca.conferenciaDiaria().catch(e => console.error('conferência diária', e.message));
+setInterval(diaria, 36e5).unref(); setTimeout(diaria, 15e3).unref();
+for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { servidor.close(() => pool.end().finally(() => process.exit(0))); servidor.closeIdleConnections(); setTimeout(() => process.exit(0), 5000).unref(); });

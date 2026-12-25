@@ -1,0 +1,29 @@
+/* Fotos e documentos: guardados fora da pasta do site, entregues só a quem pode ver o prédio. */
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { config } from './config.mjs';
+import { agora, pool } from './banco.mjs';
+import { novoId, Recusa } from './seguranca.mjs';
+
+const TIPOS = {
+  'image/jpeg': b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  'image/png': b => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+  'image/webp': b => b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP',
+  'image/gif': b => /^GIF8[79]a/.test(b.subarray(0, 6).toString('latin1')),
+  'application/pdf': b => b.subarray(0, 5).toString() === '%PDF-'
+};
+const caminho = id => path.join(config.arquivos, id.slice(0, 2), id);
+export const prepararPasta = () => mkdir(config.arquivos, { recursive: true });
+
+export async function guardarArquivo(u, clienteId, predioId, dados) {
+  const m = /^data:([\w/+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(String(dados ?? ''));
+  const b = m && Buffer.from(m[2], 'base64');
+  if (!m || !TIPOS[m[1]]?.(b)) throw new Recusa('Envie uma foto (JPG, PNG, WebP ou GIF) ou um PDF.');
+  if (b.length > 6e6) throw new Recusa('Arquivo muito grande (máximo 6 MB).', 413);
+  const id = novoId() + novoId().slice(0, 8);
+  await mkdir(path.dirname(caminho(id)), { recursive: true });
+  await writeFile(caminho(id), b, { mode: 0o600 });
+  await pool.query('INSERT INTO arquivos (id, cliente_id, predio_id, tipo, tamanho, usuario_id, criado_em) VALUES (?,?,?,?,?,?,?)', [id, clienteId, predioId, m[1], b.length, u.id, agora()]);
+  return id;
+}
+export const lerArquivo = a => readFile(caminho(a.id));
