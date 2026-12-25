@@ -76,7 +76,7 @@ try {
     assert.equal(await tem(a0), true);
     // sem teste grátis (o mesmo CNPJ já usou): só entra depois de pagar
     const [p, r] = await assinar('ana2@exemplo.com', { documento: cnpj(1), torres: [torre(100), torre(101, 'Torre B')] });
-    assert.equal(r.st, 200); assert.equal(r.assinatura.situacao, 'aguardando'); assert.equal(r.assinatura.valor, 249.8);
+    assert.equal(r.st, 200); assert.equal(r.assinatura.situacao, 'aguardando'); assert.equal(r.assinatura.valor, 229.82);
     assert.equal(await tem(p), false); assert.equal((await p.get('/api/estado')).predios.length, 0);
     const v = await simular('pagar', r.assinatura.codigo); assert.equal(v.site_respondeu, 200);
     assert.equal(await tem(p), true); assert.equal((await p.get('/api/estado')).predios.length, 1);
@@ -176,10 +176,10 @@ try {
   await teste('13. torre a mais e torre a menos mudam o valor da cobrança', async () => {
     const p = (await ana.get('/api/estado')).predios[0], valor = async () => (await chamarCentral('GET', '/api/v1/vendas/' + venda.codigo)).valor;
     const tres = [...p.tw, torre(300, 'Torre C')]; const r = await ana.post(`/api/predios/${p.id}/torres`, { torres: tres }); assert.equal(r.st, 200, r.erro);
-    assert.equal(await valor(), 449.7); assert.equal((await ana.get('/api/assinatura')).atual.valor, 449.7);
+    assert.equal(await valor(), 399.74); assert.equal((await ana.get('/api/assinatura')).atual.valor, 399.74); // 199,90 + 80% de (149,90 + 99,90)
     await ana.post(`/api/predios/${p.id}/torres`, { torres: p.tw.slice(0, 1) }); assert.equal(await valor(), 99.9);
-    // 5 torres: 10% de desconto, calculado no servidor
-    await ana.post(`/api/predios/${p.id}/torres`, { torres: [1, 2, 3, 4, 5].map(i => torre(100, 'T' + i)) }); assert.equal(await valor(), 449.55);
+    // uma torre de 199,90 e duas de 99,90: a maior paga cheio, as outras têm 20%
+    await ana.post(`/api/predios/${p.id}/torres`, { torres: [100, 300, 100].map((u, i) => torre(u, 'T' + i)) }); assert.equal(await valor(), 359.74);
     assert.equal((await ana.post(`/api/predios/${p.id}/torres`, { torres: [] })).st, 400);
   });
 
@@ -216,10 +216,10 @@ try {
     const c = await dona.post('/api/admin/clientes', { tipo: 'Administradora', nome: 'Carteira Exemplo', resp: 'Marina', email: 'carteira@exemplo.com', tel: '1133334444', senha: 'Carteira123' }); assert.equal(c.st, 200, c.erro);
     for (const i of [1, 2]) assert.equal((await dona.post('/api/predios', { cliente: c.id, predio: predio('Prédio ' + i), torres: [torre(90)] })).st, 200);
     const m = new Pessoa(); assert.equal((await m.post('/api/entrar', { perfil: 'adm', email: 'carteira@exemplo.com', senha: 'Carteira123' })).st, 200); assert.equal(await tem(m), false);
-    const a = await m.post('/api/assinatura/comprar', { chave: randomBytes(20).toString('hex'), documento: CPF2, forma: 'BOLETO', aceite: { nome: 'Marina Lima', cpf: CPF, cargo: 'Sócia', ok: true } }); assert.equal(a.st, 200, a.erro); assert.equal(a.valor, 199.8);
-    const novo = await m.post('/api/predios', { predio: predio('Prédio 3'), torres: [torre(150)] }); assert.equal(novo.st, 200, novo.erro); assert.equal((await m.get('/api/assinatura')).atual.valor, 199.8);
+    const a = await m.post('/api/assinatura/comprar', { chave: randomBytes(20).toString('hex'), documento: CPF2, forma: 'BOLETO', aceite: { nome: 'Marina Lima', cpf: CPF, cargo: 'Sócia', ok: true } }); assert.equal(a.st, 200, a.erro); assert.equal(a.valor, 179.82);
+    const novo = await m.post('/api/predios', { predio: predio('Prédio 3'), torres: [torre(150)] }); assert.equal(novo.st, 200, novo.erro); assert.equal((await m.get('/api/assinatura')).atual.valor, 179.82);
     assert.equal((await m.post(`/api/predios/${novo.id}/liberar`)).st, 403); assert.equal((await dona.post(`/api/predios/${novo.id}/liberar`)).st, 200);
-    assert.equal((await m.get('/api/assinatura')).atual.valor, 349.7);
+    assert.equal((await m.get('/api/assinatura')).atual.valor, 309.74);
   });
 
   await teste('11. com a central desligada o site segue no ar e a compra pede para tentar de novo', async () => {

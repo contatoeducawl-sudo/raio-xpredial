@@ -8,7 +8,7 @@ import { config, conferirConfig, RAIZ } from './config.mjs';
 import { agora, criarTabelas, hoje, linhas, pool, registrar, transacao, uma } from './banco.mjs';
 import { abrirSessao, codigoPredio, conferirSenha, documentoOk, emailOk, embaralharSenha, exigirSenha, fecharSessao, idOk, ipDe, lerSessao, limitar, novoId, Recusa, txt, zerarLimite } from './seguranca.mjs';
 import * as cobranca from './cobranca.mjs';
-import { DESCONTOS, DIAS_TESTE, FAIXAS, montarCarrinho } from './produtos.mjs';
+import { DESCONTO_DEMAIS, DIAS_TESTE, FAIXAS, montarCarrinho } from './produtos.mjs';
 import { dadosIniciais, gravarAlteracoes, gravarTorres, lerJson, lerTorres, montarPredio, retratoPublico } from './predios.mjs';
 import { guardarArquivo, lerArquivo, prepararPasta } from './arquivos.mjs';
 
@@ -37,7 +37,7 @@ async function prepararPagina() {
   const i = t.indexOf("termos:['"), f = t.indexOf('`]', i);
   if (i < 0 || f < 0) throw new Error('Termos de uso não encontrados no index.html');
   termos = t.slice(i, f).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-  const cfg = { cobranca: cobranca.aberta() ? 'central' : 'fechada', dias_teste: DIAS_TESTE, faixas: FAIXAS.map(x => [Number.isFinite(x.ate) ? x.ate : 1e9, x.valor, x.rotulo]), descontos: DESCONTOS };
+  const cfg = { cobranca: cobranca.aberta() ? 'central' : 'fechada', dias_teste: DIAS_TESTE, faixas: FAIXAS.map(x => [Number.isFinite(x.ate) ? x.ate : 1e9, x.valor, x.rotulo]), desconto: DESCONTO_DEMAIS };
   pagina = t.replace('<head>', `<head>\n<meta name="rx-servidor" content="${JSON.stringify(cfg).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">`);
 }
 const MIMES = { '.jpg': 'image/jpeg', '.png': 'image/png', '.js': 'text/javascript; charset=utf-8' };
