@@ -24,14 +24,18 @@ function traduzir(e) {
 }
 const pedir = async fn => { if (!central) throw new Recusa(INSTANTES, 503); try { return await fn(central); } catch (e) { throw traduzir(e); } };
 
-/* Uma operação por vez para cada cliente: consulta e gravação nunca se cruzam. */
+/* Duas filas por cliente. A de pedidos (comprar, mudar, cancelar, reembolsar) pode esperar a central.
+   A de gravação (consultar e gravar) nunca espera a outra: a central pode mandar o aviso ANTES de responder
+   ao pedido, e com uma fila só um ficaria esperando o outro. */
 const filas = new Map();
-export async function emFila(clienteId, fn) {
-  const antes = filas.get(clienteId) ?? Promise.resolve();
+async function emFila(nome, fn) {
+  const antes = filas.get(nome) ?? Promise.resolve();
   const minha = antes.catch(() => {}).then(fn);
-  filas.set(clienteId, minha);
-  try { return await minha; } finally { if (filas.get(clienteId) === minha) filas.delete(clienteId); }
+  filas.set(nome, minha);
+  try { return await minha; } finally { if (filas.get(nome) === minha) filas.delete(nome); }
 }
+const umPedidoPorVez = (clienteId, fn) => emFila('pedido:' + clienteId, fn);
+const umaGravacaoPorVez = (clienteId, fn) => emFila('gravar:' + clienteId, fn);
 
 /* ---------- leitura ---------- */
 export const temAcesso = async clienteId => !!(await uma('SELECT 1 AS s FROM pedidos WHERE cliente_id = ? AND acesso = 1 LIMIT 1', [clienteId]));
@@ -55,23 +59,22 @@ export function retratoPedido(p) {
 /* ---------- gravar o que a central respondeu ---------- */
 const endereco = v => { try { const u = new URL(v); return u.protocol === 'https:' || (u.protocol === 'http:' && u.hostname === '127.0.0.1') ? u.href.slice(0, 500) : null; } catch { return null; } };
 const data = v => /^\d{4}-\d\d-\d\d/.test(v ?? '') ? String(v).slice(0, 10) : null;
-export async function aplicarVenda(v, conexao = null) {
-  const gravar = async c => {
-    const p = await uma('SELECT * FROM pedidos WHERE referencia = ? FOR UPDATE', [String(v?.referencia ?? '')], c);
-    if (!p || !v.codigo || (p.codigo && p.codigo !== v.codigo)) { console.error('venda da central sem pedido correspondente no site'); return false; }
-    const itens = Array.isArray(v.itens) && v.itens.length ? JSON.stringify(v.itens.map(i => ({ produto: String(i.produto), quantidade: Number(i.quantidade) }))) : p.itens;
-    const pago = data(v.pago_em);
-    await c.query(`UPDATE pedidos SET codigo = ?, itens = ?, valor = ?, situacao = ?, acesso = ?, acesso_ate = ?, teste_ate = ?, vencimento = ?, pago_em = ?,
-      primeiro_pago_em = COALESCE(primeiro_pago_em, ?), link = ?, nota_fiscal = ?, estorno_link = ?, conferido_em = ? WHERE referencia = ?`,
-    [v.codigo, itens, Number(v.valor) || p.valor, String(v.situacao).slice(0, 20), v.acesso === true ? 1 : 0, data(v.acesso_ate), data(v.teste_ate) ?? p.teste_ate, data(v.vencimento), pago,
-      pago, endereco(v.link), endereco(v.nota_fiscal), endereco(v.estorno_link), agora(), p.referencia]);
-    return true;
-  };
-  return conexao ? gravar(conexao) : transacao(gravar);
-}
+const aplicarVenda = v => transacao(async c => {
+  const p = await uma('SELECT * FROM pedidos WHERE referencia = ? FOR UPDATE', [String(v?.referencia ?? '')], c);
+  if (!p || !v.codigo || (p.codigo && p.codigo !== v.codigo)) { console.error('venda da central sem pedido correspondente no site'); return false; }
+  const itens = Array.isArray(v.itens) && v.itens.length ? JSON.stringify(v.itens.map(i => ({ produto: String(i.produto), quantidade: Number(i.quantidade) }))) : p.itens;
+  const pago = data(v.pago_em);
+  await c.query(`UPDATE pedidos SET codigo = ?, itens = ?, valor = ?, situacao = ?, acesso = ?, acesso_ate = ?, teste_ate = ?, vencimento = ?, pago_em = ?,
+    primeiro_pago_em = COALESCE(primeiro_pago_em, ?), link = ?, nota_fiscal = ?, estorno_link = ?, conferido_em = ? WHERE referencia = ?`,
+  [v.codigo, itens, Number(v.valor) || p.valor, String(v.situacao).slice(0, 20), v.acesso === true ? 1 : 0, data(v.acesso_ate), data(v.teste_ate) ?? p.teste_ate, data(v.vencimento), pago,
+    pago, endereco(v.link), endereco(v.nota_fiscal), endereco(v.estorno_link), agora(), p.referencia]);
+  return true;
+});
+/* Depois de um pedido à central: grava a situação de agora. Se a consulta falhar, vale a resposta do próprio pedido. */
+const gravarResposta = (clienteId, v) => umaGravacaoPorVez(clienteId, async () => aplicarVenda(await central.consultar(v.codigo).catch(() => v)));
 
 /* Consulta a central e grava. Se o pedido ficou sem código (a central não respondeu na hora), procura pela referência. */
-export const conferirPedido = p => emFila(p.cliente_id, async () => {
+export const conferirPedido = p => umaGravacaoPorVez(p.cliente_id, async () => {
   const atual = await uma('SELECT * FROM pedidos WHERE referencia = ?', [p.referencia]);
   let v;
   if (atual.codigo) v = await pedir(c => c.consultar(atual.codigo));
@@ -90,7 +93,7 @@ export async function receberAviso(corpo, cabecalhos) {
   try {
     const p = await uma('SELECT cliente_id FROM pedidos WHERE referencia = ?', [String(a.referencia ?? '')]);
     if (!p) { console.error('aviso da central para um pedido que não é deste site'); return 200; }
-    await emFila(p.cliente_id, async () => aplicarVenda(await central.consultar(a.codigo)));
+    await umaGravacaoPorVez(p.cliente_id, async () => aplicarVenda(await central.consultar(a.codigo)));
     return 200;
   } catch (e) { console.error('aviso da central', e.message); return 500; }
 }
@@ -103,12 +106,12 @@ export async function comprar({ usuario, cliente, documento, forma, chave: tenta
   if (!FORMAS.has(forma)) throw new Recusa('Escolha a forma de pagamento.');
   if (!/^[\w-]{16,64}$/.test(tentativa ?? '')) throw new Recusa('Atualize a página e tente de novo.');
   const doc = resumoDocumento(documento);
-  return emFila(cliente.id, async () => {
+  return umPedidoPorVez(cliente.id, async () => {
     const pendente = await emAndamento(cliente.id);
     /* Um pedido que ficou sem resposta pode ter sido criado na central: confere antes de abrir outro. */
     if (pendente && !pendente.codigo) {
       const v = (await pedir(c => c.listar({ referencia: pendente.referencia }))).vendas?.find(x => x.referencia === pendente.referencia);
-      if (v) await aplicarVenda(v);
+      if (v) await gravarResposta(cliente.id, v);
     }
     const p = await transacao(async c => {
       await c.query('SELECT id FROM clientes WHERE id = ? FOR UPDATE', [cliente.id]);
@@ -141,37 +144,43 @@ export async function comprar({ usuario, cliente, documento, forma, chave: tenta
       if (e.extra?.recusada) await pool.query("UPDATE pedidos SET situacao = 'recusada' WHERE referencia = ? AND codigo IS NULL", [p.referencia]);
       throw e;
     }
-    await aplicarVenda(v);
+    await gravarResposta(cliente.id, v);
     return uma('SELECT * FROM pedidos WHERE referencia = ?', [p.referencia]);
   });
 }
 
 /* ---------- mudar torres: a assinatura acompanha, ou nada muda ---------- */
-export const mudarTorres = (clienteId, mudar) => emFila(clienteId, () => transacao(async c => {
-  await c.query('SELECT id FROM clientes WHERE id = ? FOR UPDATE', [clienteId]);
-  const r = await mudar(c);
-  const p = await emAndamento(clienteId, c);
-  if (!p) return r;
-  const car = montarCarrinho(await torresCobradas(clienteId, c));
-  if (!car.itens.length) throw new Recusa('A assinatura precisa de pelo menos uma torre. Para encerrar, cancele a assinatura.', 409);
-  const igual = JSON.stringify(JSON.parse(p.itens).map(i => [i.produto, i.quantidade])) === JSON.stringify(car.itens.map(i => [i.produto, i.quantidade])) && Number(p.valor) === car.valor;
-  if (igual) return r;
-  if (!p.codigo) throw new Recusa('Há uma assinatura esperando a resposta do pagamento. Tente de novo em instantes.', 409);
-  const v = await pedir(x => x.alterar(p.codigo, { itens: car.itens, desconto: car.desconto }));
-  await c.query('UPDATE pedidos SET desconto = ? WHERE referencia = ?', [car.desconto, p.referencia]);
-  await aplicarVenda(v, c);
+export const mudarTorres = (clienteId, mudar) => umPedidoPorVez(clienteId, async () => {
+  let nova = null;
+  const r = await transacao(async c => {
+    await c.query('SELECT id FROM clientes WHERE id = ? FOR UPDATE', [clienteId]);
+    const r = await mudar(c);
+    const p = await emAndamento(clienteId, c);
+    if (!p) return r;
+    const car = montarCarrinho(await torresCobradas(clienteId, c));
+    if (!car.itens.length) throw new Recusa('A assinatura precisa de pelo menos uma torre. Para encerrar, cancele a assinatura.', 409);
+    const igual = JSON.stringify(JSON.parse(p.itens).map(i => [i.produto, i.quantidade])) === JSON.stringify(car.itens.map(i => [i.produto, i.quantidade])) && Number(p.valor) === car.valor;
+    if (igual) return r;
+    if (!p.codigo) throw new Recusa('Há uma assinatura esperando a resposta do pagamento. Tente de novo em instantes.', 409);
+    nova = { referencia: p.referencia, desconto: car.desconto, venda: await pedir(x => x.alterar(p.codigo, { itens: car.itens, desconto: car.desconto })) };
+    return r;
+  });
+  if (nova) {
+    await pool.query('UPDATE pedidos SET desconto = ? WHERE referencia = ?', [nova.desconto, nova.referencia]);
+    await gravarResposta(clienteId, nova.venda);
+  }
   return r;
-}));
+});
 
 /* ---------- cancelar e reembolsar ---------- */
 export async function cancelar(p) {
   if (!p.codigo) throw new Recusa('Este pedido ainda não chegou à central. Tente de novo em instantes.', 409);
-  await emFila(p.cliente_id, async () => aplicarVenda(await pedir(c => c.cancelar(p.codigo))));
+  await umPedidoPorVez(p.cliente_id, async () => gravarResposta(p.cliente_id, await pedir(c => c.cancelar(p.codigo))));
 }
 export async function reembolsar(p, daAdministracao = false) {
   if (!p.codigo || !p.pago_em) throw new Recusa('Só dá para reembolsar uma cobrança paga.', 409);
   if (!podeReembolsar(p)) throw new Recusa(daAdministracao ? 'O site só estorna até 7 dias depois do primeiro pagamento. Para este caso, use a WL Central.' : 'O reembolso pelo site vale até 7 dias depois do primeiro pagamento. Fale com a equipe pelo e-mail de contato.', 409);
-  await emFila(p.cliente_id, async () => aplicarVenda(await pedir(c => c.estornar(p.codigo))));
+  await umPedidoPorVez(p.cliente_id, async () => gravarResposta(p.cliente_id, await pedir(c => c.estornar(p.codigo))));
 }
 
 /* ---------- rede de segurança ---------- */

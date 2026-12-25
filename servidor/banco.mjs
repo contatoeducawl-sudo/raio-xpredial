@@ -56,6 +56,7 @@ export const uma = async (sql, p = [], c = pool) => (await c.query(sql, p))[0][0
 export async function transacao(fn) {
   const c = await pool.getConnection();
   try {
+    await c.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
     await c.beginTransaction();
     const r = await fn(c);
     await c.commit();

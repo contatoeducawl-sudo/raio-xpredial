@@ -44,6 +44,7 @@ const MIMES = { '.jpg': 'image/jpeg', '.png': 'image/png', '.js': 'text/javascri
 async function estatico(req, res, url) {
   const p = url.pathname;
   if (p === '/' || p === '/index.html') return enviar(req, res, 200, pagina, 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache' });
+  if (p === '/exemplo-relatorio-assembleia.pdf') return enviar(req, res, 200, await readFile(path.join(RAIZ, p)), 'application/pdf', { 'Cache-Control': 'public, max-age=86400' });
   if (p === '/obrigado') { res.writeHead(302, { Location: '/#obrigado', 'Cache-Control': 'no-store' }); return res.end(); }
   if (/^\/(img|vendor)\/[\w-]+(\.[\w-]+)*\.(jpg|png|js)$/.test(p)) {
     try { return enviar(req, res, 200, await readFile(path.join(RAIZ, p)), MIMES[path.extname(p)], { 'Cache-Control': 'public, max-age=86400' }); } catch { /* não existe */ }

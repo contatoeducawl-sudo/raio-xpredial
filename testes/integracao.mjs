@@ -37,8 +37,10 @@ const ligarSite = async (cobranca = 'central') => {
 /* um navegador por pessoa: guarda só o cookie */
 class Pessoa {
   async pedir(m, u, b) {
+    const ini = Date.now();
     const r = await fetch(SITE + u, { method: m, headers: { ...(b ? { 'Content-Type': 'application/json' } : {}), ...(this.c ? { Cookie: this.c } : {}) }, body: b ? JSON.stringify(b) : undefined, redirect: 'manual' });
     const c = r.headers.get('set-cookie'); if (c) this.c = c.split(';')[0];
+    assert.ok(Date.now() - ini < 5000, `${u} demorou ${Date.now() - ini} ms`); // um aviso não pode ficar esperando o pedido que o causou
     return { st: r.status, ...(await r.json().catch(() => ({}))) };
   }
   get(u) { return this.pedir('GET', u); }
