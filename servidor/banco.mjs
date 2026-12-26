@@ -47,8 +47,18 @@ const TABELAS = [
   `CREATE TABLE IF NOT EXISTS ajustes (nome VARCHAR(40) PRIMARY KEY, valor VARCHAR(200) NOT NULL)`
 ];
 
+/* Colunas que entraram depois da primeira versão. */
+const COLUNAS = [
+  ['usuarios', 'duas_etapas', 'VARCHAR(200) NULL'], ['usuarios', 'duas_etapas_nova', 'VARCHAR(200) NULL'],
+  ['usuarios', 'duas_etapas_passo', 'BIGINT NOT NULL DEFAULT 0'], ['usuarios', 'duas_etapas_reserva', 'TEXT NULL'],
+  ['sessoes', 'vista_em', 'DATETIME NULL'], ['registros', 'ip', 'VARCHAR(45) NULL']
+];
 export async function criarTabelas() {
   for (const t of TABELAS) await pool.query(t + ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+  for (const [tabela, coluna, tipo] of COLUNAS) {
+    if (await uma('SELECT 1 AS s FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?', [tabela, coluna])) continue;
+    try { await pool.query(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} ${tipo}`); } catch (e) { if (e.code !== 'ER_DUP_FIELDNAME') throw e; }
+  }
 }
 export const linhas = async (sql, p = [], c = pool) => (await c.query(sql, p))[0];
 export const uma = async (sql, p = [], c = pool) => (await c.query(sql, p))[0][0] ?? null;
@@ -66,7 +76,8 @@ export async function transacao(fn) {
 export const agora = (ms = 0) => new Date(Date.now() + ms).toISOString().slice(0, 19).replace('T', ' ');
 export const hoje = (dias = 0) => new Date(Date.now() + dias * 864e5).toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' });
 
-export async function registrar(u, acao, predioId = null, c = pool) {
-  await c.query('INSERT INTO registros (em, usuario_id, usuario, cliente_id, predio_id, acao) VALUES (?,?,?,?,?,?)',
-    [agora(), u?.id ?? null, String(u?.nome ?? 'Sistema').slice(0, 250), u?.cliente_id ?? null, predioId ?? u?.predio_id ?? null, String(acao).slice(0, 300)]);
+/* O endereço (ip) entra só nos registros de acesso: entrada, saída e tentativa recusada. */
+export async function registrar(u, acao, predioId = null, c = pool, ip = null) {
+  await c.query('INSERT INTO registros (em, usuario_id, usuario, cliente_id, predio_id, acao, ip) VALUES (?,?,?,?,?,?,?)',
+    [agora(), u?.id ?? null, String(u?.nome ?? 'Sistema').slice(0, 250), u?.cliente_id ?? null, predioId ?? u?.predio_id ?? null, String(acao).slice(0, 300), ip && String(ip).slice(0, 45)]);
 }

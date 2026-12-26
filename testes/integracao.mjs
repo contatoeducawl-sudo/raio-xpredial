@@ -30,7 +30,7 @@ const ligarCentral = async () => { central = await ligar('testes/central-de-test
 const pasta = mkdtempSync(path.join(tmpdir(), 'raiox-'));
 const ligarSite = async (cobranca = 'central') => {
   site = await ligar('servidor/index.mjs', [], { PORT: String(PORTA), SITE_URL: 'https://raio-xpredial.com.br', COBRANCA: cobranca, CENTRAL_URL: CENTRAL, CENTRAL_CHAVE: CHAVE, CENTRAL_SEGREDO: SEGREDO,
-    SEGREDO_SITE: 'x'.repeat(40), DB_HOST, DB_PORT, DB_USER, DB_SENHA, DB_NAME: BANCO, PASTA_ARQUIVOS: pasta, ADMIN_EMAIL: 'dona@exemplo.com', ADMIN_SENHA: 'Teste12345' }, 'no ar na porta');
+    SEGREDO_SITE: 'x'.repeat(40), DB_HOST, DB_PORT, DB_USER, DB_SENHA, DB_NAME: BANCO, PASTA_ARQUIVOS: pasta, ADMIN_EMAIL: 'dona@exemplo.com', ADMIN_SENHA: 'Varanda90417' }, 'no ar na porta');
   await espera(300);
 };
 
@@ -51,7 +51,7 @@ const simular = (acao, codigo) => chamarCentral('POST', '/_teste/' + acao, { cod
 let n = 0;
 const torre = (unid, nome = 'Torre A') => ({ id: 't' + ++n, nome, unid, pav: 10 });
 const predio = nome => ({ nome, sistemas: [{ id: 's1', cat: 'elev', nome: 'Elevadores', tw: '', qtd: 2, local: '' }], plano: [{ id: 'p1', sis: 's1', ativ: 'Verificar', freq: 7, resp: 'Zelador', ultima: '' }], docs: [], check: ['Bombas'], extra: [], seq: 1 });
-const cadastro = (email, extra = {}) => ({ chave: randomBytes(20).toString('hex'), nome: 'Condomínio ' + email.split('@')[0], documento: CNPJ, resp: 'Maria Souza', email, tel: '11999990000', senha: 'Senha12345', forma: 'UNDEFINED', torres: [torre(90)], predio: predio('X'), aceite: { cpf: CPF, ok: true }, ...extra });
+const cadastro = (email, extra = {}) => ({ chave: randomBytes(20).toString('hex'), nome: 'Condomínio ' + email.split('@')[0], documento: CNPJ, resp: 'Maria Souza', email, tel: '11999990000', senha: 'Janela48291', forma: 'UNDEFINED', torres: [torre(90)], predio: predio('X'), aceite: { cpf: CPF, ok: true }, ...extra });
 const assinar = async (email, extra) => { const p = new Pessoa(), r = await p.post('/api/assinar', cadastro(email, extra)); return [p, r]; };
 const cnpj = i => { const d = String(20000000 + i).padStart(8, '0') + '0001'; const dv = s => { let p = 2, t = 0; for (let k = s.length - 1; k >= 0; k--) { t += s[k] * p; p = p === 9 ? 2 : p + 1; } return (t * 10) % 11 % 10; }; const a = d + dv(d); return a + dv(a); };
 const nVendas = async () => (await chamarCentral('GET', '/api/v1/vendas')).total;
@@ -62,7 +62,7 @@ async function teste(nome, fn) { try { await fn(); ok++; console.log('✓ ' + no
 
 try {
   await ligarCentral(); await ligarSite();
-  const dona = new Pessoa(); assert.equal((await dona.post('/api/entrar', { perfil: 'admin', email: 'dona@exemplo.com', senha: 'Teste12345' })).st, 200);
+  const dona = new Pessoa(); assert.equal((await dona.post('/api/entrar', { perfil: 'admin', email: 'dona@exemplo.com', senha: 'Varanda90417' })).st, 200);
 
   await teste('0. ligação: produtos enviados, ping e aviso de teste', async () => {
     assert.deepEqual((await chamarCentral('GET', '/api/v1/produtos')).produtos.map(p => [p.codigo, p.valor, p.ciclo, p.dias_teste]), [['torre-100', 99.9, 'MONTHLY', 7], ['torre-200', 149.9, 'MONTHLY', 7], ['torre-201', 199.9, 'MONTHLY', 7]]);
@@ -163,12 +163,12 @@ try {
     assert.equal((await b.post(`/api/admin/vendas/${venda.referencia}/estornar`)).st, 403);
     assert.equal((await dona.get('/api/admin/vendas')).st, 200); assert.ok((await dona.get('/api/admin/resumo')).recebido > 0);
     // zelador: registra a ronda, mas não vê a assinatura nem apaga o plano
-    const pes = await ana.post(`/api/predios/${pid}/pessoas`, { nome: 'José Zelador', papel: 'zelador', senha: 'Zelador123' }); assert.equal(pes.st, 200, pes.erro);
+    const pes = await ana.post(`/api/predios/${pid}/pessoas`, { nome: 'José Zelador', papel: 'zelador', senha: 'Escada7731' }); assert.equal(pes.st, 200, pes.erro);
     const cod = (await ana.get('/api/estado')).predios[0].codigo, z = new Pessoa(), lista = await z.post('/api/entrada/predio', { codigo: cod });
     const jose = lista.pessoas.find(x => x.nome === 'José Zelador');
     assert.equal((await z.post('/api/entrar', { perfil: 'zelador', codigo: cod, pessoa: jose.id, senha: 'errada' })).st, 401);
-    assert.equal((await z.post('/api/entrar', { perfil: 'zelador', codigo: cod, pessoa: jose.id, senha: 'Zelador123' })).st, 200);
-    assert.equal((await z.get('/api/assinatura')).st, 403); assert.equal((await z.post(`/api/predios/${pid}/pessoas`, { nome: 'x', papel: 'sindico', senha: 'Abc12345' })).st, 403);
+    assert.equal((await z.post('/api/entrar', { perfil: 'zelador', codigo: cod, pessoa: jose.id, senha: 'Escada7731' })).st, 200);
+    assert.equal((await z.get('/api/assinatura')).st, 403); assert.equal((await z.post(`/api/predios/${pid}/pessoas`, { nome: 'x', papel: 'sindico', senha: 'Portao5521' })).st, 403);
     await z.post(`/api/predios/${pid}/alteracoes`, { listas: { rondas: { ups: [{ id: 'r1', data: '2026-12-25', res: [] }], del: [] }, plano: { ups: [{ id: 'p1', ultima: '2026-12-25', ativ: 'trocado' }], del: ['p1'] } }, valores: { nome: 'trocado' } });
     const d = (await ana.get('/api/estado')).predios[0]; assert.equal(d.rondas.length, 1); assert.equal(d.plano[0].ultima, '2026-12-25'); assert.equal(d.plano[0].ativ, 'Verificar'); assert.notEqual(d.nome, 'trocado');
   });

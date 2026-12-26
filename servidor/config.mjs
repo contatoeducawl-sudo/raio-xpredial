@@ -21,7 +21,9 @@ export const config = {
     database: env.DB_NAME || '', user: env.DB_USER || '', password: env.DB_SENHA || env.DB_PASSWORD || ''
   },
   arquivos: path.resolve(env.PASTA_ARQUIVOS || path.join(os.homedir(), 'raiox-arquivos')),
-  admin: { email: String(env.ADMIN_EMAIL || '').trim().toLowerCase(), senha: env.ADMIN_SENHA || '' }
+  admin: { email: String(env.ADMIN_EMAIL || '').trim().toLowerCase(), senha: env.ADMIN_SENHA || '', redefinir: String(env.ADMIN_REDEFINIR || '').slice(0, 100) },
+  /* Quantos servidores ficam entre o visitante e este aplicativo e acrescentam o endereço em X-Forwarded-For. */
+  proxies: Math.max(0, Math.trunc(Number(env.PROXIES ?? 1)) || 0)
 };
 
 export const cookieSeguro = config.site.startsWith('https://');
@@ -29,7 +31,7 @@ export const cookieSeguro = config.site.startsWith('https://');
 /* Sem SEGREDO_SITE, o servidor sorteia um na primeira vez e guarda na pasta de arquivos, fora do site e do banco. */
 function segredoGuardado() {
   const f = path.join(config.arquivos, '.segredo');
-  mkdirSync(config.arquivos, { recursive: true });
+  mkdirSync(config.arquivos, { recursive: true, mode: 0o700 });
   try { writeFileSync(f, randomBytes(32).toString('hex'), { mode: 0o600, flag: 'wx' }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
   return readFileSync(f, 'utf8').trim();
 }

@@ -7,7 +7,8 @@
   "main": "servidor/index.mjs",
   "scripts": {
     "start": "node servidor/index.mjs",
-    "test": "node testes/integracao.mjs"
+    "test": "node testes/integracao.mjs",
+    "test:seguranca": "node testes/seguranca.mjs"
   },
   "engines": { "node": ">=18.17" },
   "dependencies": { "mysql2": "^3.11.0" }

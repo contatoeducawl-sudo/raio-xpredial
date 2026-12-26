@@ -1,8 +1,8 @@
 /* Fotos e documentos: guardados fora da pasta do site, entregues só a quem pode ver o prédio. */
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { config } from './config.mjs';
-import { agora, pool } from './banco.mjs';
+import { agora, pool, uma } from './banco.mjs';
 import { novoId, Recusa } from './seguranca.mjs';
 
 const TIPOS = {
@@ -13,15 +13,18 @@ const TIPOS = {
   'application/pdf': b => b.subarray(0, 5).toString() === '%PDF-'
 };
 const caminho = id => path.join(config.arquivos, id.slice(0, 2), id);
-export const prepararPasta = () => mkdir(config.arquivos, { recursive: true });
+export const prepararPasta = async () => { await mkdir(config.arquivos, { recursive: true, mode: 0o700 }); await chmod(config.arquivos, 0o700).catch(() => {}); };
+/* Limite por prédio: ninguém consegue encher o disco do servidor. */
+const LIMITE_PREDIO = 5e9;
 
 export async function guardarArquivo(u, clienteId, predioId, dados) {
   const m = /^data:([\w/+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(String(dados ?? ''));
   const b = m && Buffer.from(m[2], 'base64');
   if (!m || !TIPOS[m[1]]?.(b)) throw new Recusa('Envie uma foto (JPG, PNG, WebP ou GIF) ou um PDF.');
   if (b.length > 6e6) throw new Recusa('Arquivo muito grande (máximo 6 MB).', 413);
+  if (predioId && Number((await uma('SELECT COALESCE(SUM(tamanho), 0) AS n FROM arquivos WHERE predio_id = ?', [predioId])).n) + b.length > LIMITE_PREDIO) throw new Recusa('Este prédio chegou ao limite de fotos e documentos. Fale com a equipe.', 413);
   const id = novoId() + novoId().slice(0, 8);
-  await mkdir(path.dirname(caminho(id)), { recursive: true });
+  await mkdir(path.dirname(caminho(id)), { recursive: true, mode: 0o700 });
   await writeFile(caminho(id), b, { mode: 0o600 });
   await pool.query('INSERT INTO arquivos (id, cliente_id, predio_id, tipo, tamanho, usuario_id, criado_em) VALUES (?,?,?,?,?,?,?)', [id, clienteId, predioId, m[1], b.length, u.id, agora()]);
   return id;

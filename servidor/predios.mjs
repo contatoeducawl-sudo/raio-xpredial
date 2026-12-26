@@ -7,17 +7,41 @@ const MAPAS = ['vi', 'isph', 'regm'];
 const VALORES = ['check', 'ref', 'extra', 'seq', 'ncfg', 'pub', 'offEq', 'lastBk', 'nome', 'cliente', 'endereco', 'andares', 'subsolos', 'ano', 'sindico', 'zelador'];
 const LIMITE = { rondas: 1500, ntf: 200 };
 /* O zelador registra o serviço; não muda plano, cadastro nem apaga nada. */
-const ZELADOR = { listas: { rondas: null, chamados: null, os: null, pend: null, ntf: null, plano: ['ultima'], sistemas: ['qtd', 'local'] }, mapas: MAPAS, valores: ['seq'] };
+const ZELADOR = { listas: { rondas: null, chamados: null, os: null, pend: null, ntf: null, plano: ['ultima'], sistemas: ['qtd', 'local'] }, mapas: ['vi'], valores: ['seq'] };
+/* Em uma OS que já existe, o zelador preenche o relatório e a situação. O resto continua como a administração deixou. */
+const ZELADOR_SO_MUDA = { ntf: ['lido'], chamados: ['status', 'os'] };
+const OS_FIXO = ['num', 'titulo', 'sis', 'tipo', 'resp', 'criada', 'plano', 'chamado', 'notas'];
 
 export const lerJson = t => JSON.parse(t, (k, v) => (k === '__proto__' || k === 'constructor' || k === 'prototype' ? undefined : v));
 const objeto = v => !!v && typeof v === 'object' && !Array.isArray(v);
-/* Arquivo entra só pelo envio de arquivos, que confere o conteúdo. Aqui nada embutido passa. */
-const semEmbutidos = v => lerJson(JSON.stringify(v, (k, x) => (typeof x === 'string' && x.startsWith('data:') ? '' : x)));
+/* Cada campo só aceita o tipo de valor que ele guarda: data é data, número é número, código é código.
+   Assim ninguém consegue gravar um programa no lugar de uma data para rodar na tela de outra pessoa. */
+const DATAS = new Set(['ultima', 'base', 'prazo', 'criada', 'concl', 'emissao', 'validade', 'ini', 'fim', 'data', 'hora', 'dt', 'venc', 'contrato', 'lastBk']);
+const NUMEROS = new Set(['freq', 'dias', 'qtd', 'custo', 'seq', 'valor', 'pav', 'andares', 'subsolos', 'ano']);
+const CODIGOS = new Set(['id', 'cid', 'bid', 'sis', 'tw', 'uid', 'os', 'chamado', 'plano', 'tk', 'cat']);
+const IMAGENS = new Set(['fotos', 'anexos', 'img', 'logo']);
+function campo(k, x) {
+  if (typeof x !== 'string') return x;
+  if (DATAS.has(k)) return /^[\d:TZ. -]{0,30}$/.test(x) ? x : '';
+  if (NUMEROS.has(k)) return /^-?\d{0,12}([.,]\d{1,6})?$/.test(x) ? x : '';
+  if (CODIGOS.has(k)) return /^[\w-]{0,80}$/.test(x) ? x : '';
+  /* Foto e documento entram só pelo envio de arquivos, que confere o conteúdo. Aqui passa só o endereço. */
+  if (IMAGENS.has(k)) return /^(api\/arquivos|img)\/[\w.-]{1,80}$/.test(x) ? x : '';
+  return x.startsWith('data:') ? '' : x.slice(0, 20000);
+}
+function limpar(v, k = '', nivel = 0) {
+  if (nivel > 12) throw new Recusa('Alteração em formato inválido.');
+  if (Array.isArray(v)) return v.map(x => limpar(x, k, nivel + 1));
+  if (!objeto(v)) return campo(k, v);
+  const r = {};
+  for (const [c, x] of Object.entries(v)) if (/^[\p{L}\p{N} _.:/()-]{1,120}$/u.test(c)) r[c] = limpar(x, c, nivel + 1);
+  return r;
+}
 
 /* Prédio novo: só as partes conhecidas entram. */
 export function dadosIniciais(d) {
   if (!objeto(d)) throw new Recusa('Cadastro do prédio incompleto.');
-  d = semEmbutidos(d);
+  d = limpar(d);
   const r = {};
   for (const k of LISTAS) r[k] = Array.isArray(d[k]) ? d[k].filter(x => objeto(x) && idOk(x.id)) : [];
   for (const k of MAPAS) if (objeto(d[k])) r[k] = d[k];
@@ -37,6 +61,8 @@ function juntar(atual, m, perfil) {
       const n = pos.get(i.id);
       if (campos) { if (n !== undefined) for (const c of campos) if (c in i) lista[n][c] = i[c]; }
       else if (n === undefined) { if (k === 'ntf') lista.unshift(i); else lista.push(i); pos.clear(); lista.forEach((y, q) => pos.set(y.id, q)); }
+      else if (z && ZELADOR_SO_MUDA[k]) { for (const c of ZELADOR_SO_MUDA[k]) if (c in i) lista[n][c] = i[c]; }
+      else if (z && k === 'os') { const o = lista[n]; lista[n] = { ...o, ...i }; for (const c of OS_FIXO) lista[n][c] = o[c]; }
       else lista[n] = i;
     }
     const fora = new Set(!z && Array.isArray(x.del) ? x.del : []);
@@ -45,7 +71,7 @@ function juntar(atual, m, perfil) {
     atual[k] = r;
   }
   for (const k of MAPAS) {
-    if (!objeto(m.mapas?.[k])) continue;
+    if (!objeto(m.mapas?.[k]) || (z && !z.mapas.includes(k))) continue;
     atual[k] = objeto(atual[k]) ? atual[k] : {};
     for (const [i, v] of Object.entries(m.mapas[k])) if (/^[\w-]{1,32}$/.test(i)) { if (v === null) { if (!z) delete atual[k][i]; } else atual[k][i] = v; }
   }
@@ -58,14 +84,15 @@ function juntar(atual, m, perfil) {
 
 export async function gravarAlteracoes(u, predioId, m) {
   if (!objeto(m)) throw new Recusa('Alteração em formato inválido.');
-  const limpo = semEmbutidos(m);
+  const limpo = limpar(m);
   return transacao(async c => {
     const p = await uma('SELECT * FROM predios WHERE id = ? FOR UPDATE', [predioId], c);
     const dados = juntar(lerJson(p.dados), limpo, u.perfil), nome = txt(dados.nome) || p.nome;
     dados.nome = nome;
     const texto = JSON.stringify(dados);
     if (texto.length > 14e6) throw new Recusa('Este prédio chegou ao limite de registros. Fale com a equipe.', 413);
-    const tk = dados.pub?.on && /^[a-z0-9]{16,40}$/.test(dados.pub.tk ?? '') ? dados.pub.tk : null;
+    const tk = dados.pub?.on && typeof dados.pub.tk === 'string' && /^[a-z0-9]{16,40}$/.test(dados.pub.tk) ? dados.pub.tk : null;
+    if (tk && await uma('SELECT 1 AS s FROM predios WHERE token_publico = ? AND id <> ?', [tk, predioId], c)) throw new Recusa('Gere um novo link para o painel do condômino.', 409);
     await c.query('UPDATE predios SET dados = ?, nome = ?, token_publico = ?, versao = versao + 1 WHERE id = ?', [texto, nome, tk, predioId]);
     return p.versao + 1;
   });
@@ -92,6 +119,13 @@ export async function montarPredio(p, { pessoas = [], situacao = 'Ativa' } = {})
   const tw = (await linhas('SELECT * FROM torres WHERE predio_id = ? ORDER BY ordem', [p.id])).map(t => ({ id: t.id, nome: t.nome, unid: t.unidades, pav: t.pavimentos }));
   return { ...lerJson(p.dados), id: p.id, cid: p.cliente_id, nome: p.nome, codigo: p.codigo, _v: p.versao, tw, torres: tw.length, aptos: tw.reduce((a, t) => a + t.unid, 0),
     criado: p.criado_em.slice(0, 10), lib: p.liberado_em?.slice(0, 10) ?? '', ass: { plano: 'Por torre', valor: '', venc: '', st: p.liberado_em ? situacao : 'Aguardando liberação' }, pessoas };
+}
+
+/* O zelador recebe o que usa no dia a dia. Contratos, laudos, reformas, fornecedores e custos de terceiros não saem do servidor para ele. */
+export function paraZelador(b) {
+  const { pub, ...r } = b;
+  if (r.ncfg) r.ncfg = { ...r.ncfg, emails: [], sindEmail: '' };
+  return { ...r, ntf: (b.ntf ?? []).map(n => ({ ...n, to: [] })), docs: [], forn: [], reformas: [], isph: {}, regm: {}, os: (b.os ?? []).map(o => { if (o.resp === 'Zelador') return o; const { custo, ...x } = o; return x; }) };
 }
 
 /* Painel do condômino: só o que a página mostra, sem nomes de pessoas, fotos, valores ou empresas. */
