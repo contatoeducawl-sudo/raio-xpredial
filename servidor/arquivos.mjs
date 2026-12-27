@@ -1,8 +1,8 @@
 /* Fotos e documentos: guardados fora da pasta do site, entregues só a quem pode ver o prédio. */
-import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { config } from './config.mjs';
-import { agora, pool, uma } from './banco.mjs';
+import { agora, linhas, pool, uma } from './banco.mjs';
 import { novoId, Recusa } from './seguranca.mjs';
 
 const TIPOS = {
@@ -30,3 +30,10 @@ export async function guardarArquivo(u, clienteId, predioId, dados) {
   return id;
 }
 export const lerArquivo = a => readFile(caminho(a.id));
+/* Fim de contrato: primeiro o arquivo, depois a linha. Se algo falhar no meio, a próxima vez termina. */
+export async function apagarArquivos(clienteId) {
+  for (const a of await linhas('SELECT id FROM arquivos WHERE cliente_id = ?', [clienteId])) {
+    await rm(caminho(a.id), { force: true });
+    await pool.query('DELETE FROM arquivos WHERE id = ?', [a.id]);
+  }
+}

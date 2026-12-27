@@ -49,6 +49,8 @@ const TABELAS = [
   `CREATE TABLE IF NOT EXISTS registros (
     id BIGINT AUTO_INCREMENT PRIMARY KEY, em DATETIME NOT NULL, usuario_id VARCHAR(32) NULL, usuario VARCHAR(250) NOT NULL, cliente_id VARCHAR(32) NULL, predio_id VARCHAR(32) NULL,
     acao VARCHAR(300) NOT NULL, INDEX (em), INDEX (predio_id))`,
+  /* E-mails automáticos já enviados: a chave impede o mesmo aviso de sair duas vezes. */
+  `CREATE TABLE IF NOT EXISTS emails (cliente_id VARCHAR(32) NOT NULL, chave VARCHAR(80) NOT NULL, enviado_em DATETIME NOT NULL, PRIMARY KEY (cliente_id, chave))`,
   `CREATE TABLE IF NOT EXISTS ajustes (nome VARCHAR(40) PRIMARY KEY, valor VARCHAR(200) NOT NULL)`
 ];
 
@@ -57,7 +59,8 @@ const COLUNAS = [
   ['usuarios', 'duas_etapas', 'VARCHAR(200) NULL'], ['usuarios', 'duas_etapas_nova', 'VARCHAR(200) NULL'],
   ['usuarios', 'duas_etapas_passo', 'BIGINT NOT NULL DEFAULT 0'], ['usuarios', 'duas_etapas_reserva', 'TEXT NULL'],
   ['sessoes', 'vista_em', 'DATETIME NULL'], ['registros', 'ip', 'VARCHAR(45) NULL'],
-  ['pedidos', 'atraso_desde', 'DATE NULL']
+  ['pedidos', 'atraso_desde', 'DATE NULL'],
+  ['clientes', 'fim_em', 'DATE NULL'], ['clientes', 'copia_em', 'DATE NULL'], ['clientes', 'excluido_em', 'DATETIME NULL']
 ];
 export async function criarTabelas() {
   for (const t of TABELAS) await pool.query(t + ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');

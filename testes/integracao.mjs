@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
+import net from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -279,6 +280,53 @@ try {
     assert.equal((await dar({ cliente: c.id, percentual: 100, prazo: 'sem', predio: x.id, torre: x.tw[0].id })).st, 200); assert.equal(await tem(m), true);
     const t = await m.post(`/api/predios/${x.id}/torres`, { torres: [...x.tw, torre(90, 'Torre B')] }); assert.equal(t.st, 409); assert.match(t.erro, /isenção/); assert.equal(await tem(m), true);
     assert.equal((await dona.post(`/api/admin/cortesias/${(await ver('Cliente Isento', 100)).id}/encerrar`)).st, 200); assert.equal(await tem(m), false);
+  });
+
+  await teste('extra. fim de contrato: 60 dias, avisos por e-mail, backup da administração e exclusão só do cliente certo', async () => {
+    const cartas = []; let recusar = false;
+    const smtp = net.createServer(s => { let dados = false, buf = '', m = null; s.on('error', () => {}); s.write('220 teste\r\n');
+      s.on('data', d => { buf += d; for (let i; (i = buf.indexOf('\r\n')) >= 0;) { const l = buf.slice(0, i); buf = buf.slice(i + 2);
+        if (dados) { if (l === '.') { dados = false; cartas.push(m); s.write('250 ok\r\n'); } else m.corpo += l + '\n'; continue; }
+        if (/^RCPT/i.test(l)) { if (recusar) { s.write('550 nao\r\n'); continue; } m = { para: /<(.*)>/.exec(l)[1], corpo: '' }; }
+        if (/^DATA/i.test(l)) { dados = true; s.write('354 ok\r\n'); } else s.write(/^QUIT/i.test(l) ? '221 ok\r\n' : '250 ok\r\n'); } }); });
+    await new Promise(r => smtp.listen(2599, '127.0.0.1', r));
+    const rotina = (comEmail = true, mais = {}) => new Promise((r, x) => { const p = spawn(process.execPath, ['--input-type=module', '-e', "const {rotinaDeEncerramento}=await import('./servidor/encerramento.mjs');const {pool}=await import('./servidor/banco.mjs');await rotinaDeEncerramento();await pool.end();process.exit(0)"],
+      { cwd: raiz, env: { PATH: process.env.PATH, ...ENV_SITE('central'), ...(comEmail ? { EMAIL_HOST: '127.0.0.1', EMAIL_PORTA: '2599', EMAIL_REMETENTE: 'avisos@exemplo.com' } : {}), ...mais } }); p.stderr.on('data', d => { saida += d; }); p.on('exit', c => c ? x(new Error('rotina')) : r()); });
+    const conta = async (t, c) => (await db.query(`SELECT COUNT(*) AS n FROM ${t} WHERE cliente_id = ?`, [c]))[0][0].n, cli = async c => (await db.query('SELECT * FROM clientes WHERE id = ?', [c]))[0][0];
+    const [p, r] = await assinar('fim@exemplo.com', { documento: cnpj(60) }), [v] = await assinar('vizinho@exemplo.com', { documento: cnpj(61) });
+    const e = await p.get('/api/estado'), cid = e.sess.cid, vid = (await v.get('/api/estado')).sess.cid, foto = 'data:image/png;base64,iVBORw0KGgo=';
+    const f = await p.post('/api/arquivos', { predio: e.predios[0].id, dados: foto }); assert.equal(f.st, 200, f.erro);
+    const [[arq]] = await db.query('SELECT id FROM arquivos WHERE cliente_id = ?', [cid]), disco = path.join(pasta, arq.id.slice(0, 2), arq.id); assert.ok(existsSync(disco));
+    await rotina(); assert.equal((await cli(cid)).fim_em, null); const antes = cartas.length;
+    // cancelou no teste e o acesso acabou: a contagem começa
+    await p.post(`/api/assinatura/${r.assinatura.referencia}/cancelar`); await simular('fim', r.assinatura.codigo); assert.equal(await tem(p), false);
+    await rotina(false); assert.ok((await cli(cid)).fim_em); assert.equal(cartas.length, antes);
+    // sem e-mail nada é apagado, por mais velho que seja
+    await db.query('UPDATE clientes SET fim_em = CURDATE() - INTERVAL 200 DAY WHERE id = ?', [cid]); await rotina(false); assert.equal(await conta('predios', cid), 1);
+    // e-mail recusado também não vale como aviso
+    recusar = true; await rotina(); recusar = false; assert.equal(await conta('predios', cid), 1); assert.equal((await db.query('SELECT COUNT(*) AS n FROM emails WHERE cliente_id = ?', [cid]))[0][0].n, 0);
+    // o aviso sai para o cliente e para a dona, uma vez só, e ainda faltam 10 dias
+    await db.query('UPDATE clientes SET fim_em = CURDATE() - INTERVAL 200 DAY WHERE id = ?', [cid]); await rotina(); await rotina();
+    assert.deepEqual(cartas.slice(antes).map(c => c.para).sort(), ['dona@exemplo.com', 'fim@exemplo.com']); assert.equal(await conta('predios', cid), 1);
+    const t = (await dona.get('/api/estado')).clientes.find(c => c.id === cid), hj = new Date(Date.now() + 10 * 864e5).toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' }); assert.equal(t.exclui, hj); assert.equal(t.copia, '');
+    assert.equal((await p.post(`/api/admin/clientes/${cid}/copia`)).st, 403); assert.equal((await dona.post(`/api/admin/clientes/${cid}/copia`)).st, 200); assert.equal((await dona.post(`/api/admin/clientes/${vid}/copia`)).st, 409);
+    assert.ok((await dona.get('/api/estado')).clientes.find(c => c.id === cid).copia); assert.equal((await p.get(`/api/predios/${e.predios[0].id}?copia=1`)).st, 200);
+    // central fora do ar na última conferência: não apaga
+    await db.query('UPDATE emails SET enviado_em = NOW() - INTERVAL 11 DAY WHERE cliente_id = ?', [cid]);
+    await rotina(true, { CENTRAL_URL: 'http://127.0.0.1:1' }); assert.equal(await conta('predios', cid), 1); assert.ok(existsSync(disco));
+    // quem assina de novo não perde nada; quem não assina tem os dados apagados, e só ele
+    const [q, rq] = await assinar('voltou@exemplo.com', { documento: cnpj(62) }), qid = (await q.get('/api/estado')).sess.cid; await q.post(`/api/assinatura/${rq.assinatura.referencia}/cancelar`); await rotina(); assert.ok((await cli(qid)).fim_em);
+    await db.query('UPDATE clientes SET fim_em = CURDATE() - INTERVAL 200 DAY WHERE id = ?', [qid]); await rotina(); await db.query('UPDATE emails SET enviado_em = NOW() - INTERVAL 11 DAY WHERE cliente_id = ?', [qid]);
+    const nova = await q.post('/api/assinatura/comprar', { chave: randomBytes(20).toString('hex'), documento: cnpj(62), forma: 'PIX', tel: '11988887777' }); assert.equal(nova.st, 200, nova.erro);
+    const vizinho = await conta('predios', vid); await rotina();
+    assert.equal(await conta('predios', qid), 1); assert.equal((await cli(qid)).fim_em, null); assert.equal(await conta('predios', vid), vizinho); assert.equal(await tem(v), true);
+    for (const x of ['predios', 'usuarios', 'arquivos', 'registros']) assert.equal(await conta(x, cid), 0, x); assert.ok(!existsSync(disco));
+    const c = await cli(cid); assert.ok(c.excluido_em && c.aceite && !c.tel); assert.equal(await conta('pedidos', cid), 1); assert.equal((await p.get('/api/assinatura')).st, 401);
+    // atraso: um aviso por etapa, com as datas certas
+    const [, ra] = await assinar('devendo@exemplo.com', { documento: cnpj(63) }), n0 = cartas.length, dia = n => new Date(Date.now() - n * 864e5).toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' });
+    for (const d of [2, 11, 12, 26]) { await db.query('UPDATE pedidos SET atraso_desde = ? WHERE referencia = ?', [dia(d), ra.assinatura.referencia]); await rotina(); await rotina(); }
+    assert.equal(cartas.slice(n0).filter(c => c.para === 'devendo@exemplo.com').length, 4); // a data do atraso mudou a cada volta: um aviso para cada
+    smtp.close();
   });
 
   await teste('11. com a central desligada o site segue no ar e a compra pede para tentar de novo', async () => {

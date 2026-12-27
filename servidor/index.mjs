@@ -9,6 +9,8 @@ import { agora, criarTabelas, hoje, linhas, pool, registrar, transacao, uma } fr
 import { abrirSessao, celular, codigoPredio, conferirSenha, documentoOk, emailOk, embaralharSenha, exigirSenha, fecharSessao, idOk, ipDe, lerSessao, limitar, minimoDe, novoId, Recusa, senhaAntiga, txt, zerarLimite } from './seguranca.mjs';
 import { codigosReserva, conferirSegundaEtapa, novoSegredo, passoDoCodigo, SEM_DUAS_ETAPAS } from './duas-etapas.mjs';
 import * as cobranca from './cobranca.mjs';
+import { diaDaExclusao, rotinaDeEncerramento } from './encerramento.mjs';
+import { ligado as emailLigado } from './correio.mjs';
 import { DESCONTO_DEMAIS, DIAS_TESTE, FAIXAS, montarCarrinho } from './produtos.mjs';
 import { dadosIniciais, gravarAlteracoes, gravarTorres, lerJson, lerTorres, montarPredio, paraZelador, retratoPublico } from './predios.mjs';
 import { guardarArquivo, lerArquivo, prepararPasta } from './arquivos.mjs';
@@ -93,6 +95,7 @@ async function clienteParaTela(cli, completo) {
   const r = { id: cli.id, tipo: cli.tipo, nome: cli.nome, resp: cli.resp, plano: p ? 'Assinatura mensal por torre' : '', valor: p && !['cancelada', 'estornada'].includes(p.situacao) ? Number(p.valor) : '',
     venc: p?.vencimento ?? '', st, acesso };
   Object.assign(r, { cnpj: cli.doc_final ? 'final ' + cli.doc_final : '', email: cli.email, tel: cli.tel, div: cli.divulgar ? 'sim' : '', nsite: cli.nome_site, logo: cli.logo ? 'api/logo/' + cli.logo : '', aceite: cli.aceite ? JSON.parse(cli.aceite) : null });
+  if (cli.fim_em && !acesso) Object.assign(r, { fim: cli.fim_em, exclui: await diaDaExclusao(cli), copia: cli.copia_em ?? '', email_ligado: emailLigado() });
   return r;
 }
 async function sessaoParaTela(u) {
@@ -440,6 +443,11 @@ rota('POST', '/api/admin/clientes/:id/remover', async ({ u, q }) => {
   if (await uma("SELECT 1 AS s FROM pedidos WHERE cliente_id = ? AND situacao NOT IN ('cancelada','estornada','recusada') LIMIT 1", [q.id])) throw new Recusa('Cancele a assinatura deste cliente antes de excluí-lo.', 409);
   await pool.query('UPDATE clientes SET removido_em = ?, divulgar = 0 WHERE id = ?', [agora(), q.id]); return { ok: true };
 });
+/* A administração baixou a cópia dos dados de um contrato encerrado. */
+rota('POST', '/api/admin/clientes/:id/copia', async ({ u, q }) => {
+  soAdmin(u); const cli = await clienteDe(q.id); if (!cli?.fim_em) throw new Recusa('Este contrato não está encerrado.', 409);
+  await pool.query('UPDATE clientes SET copia_em = ? WHERE id = ?', [hoje(), cli.id]); await registrar(u, 'Backup do fim de contrato: ' + cli.nome); return { ok: true };
+});
 rota('POST', '/api/admin/clientes/:id/logo', async ({ u, q, b }) => {
   soAdmin(u); const cli = await clienteDe(q.id); if (!cli) throw new Recusa('Cliente não encontrado.', 404);
   if (!/^data:image\//.test(b.dados ?? '')) throw new Recusa('Envie uma imagem.');
@@ -580,7 +588,7 @@ conferirConfig();
 await criarTabelas(); await prepararPasta(); await primeiroAdministrador(); await redefinirAdministrador(); await prepararPagina();
 servidor.listen(config.porta, () => console.log(`Raio-X Predial no ar na porta ${config.porta}. Cobrança: ${cobranca.aberta() ? 'central' : 'fechada'}.`));
 if (cobranca.central) cobranca.enviarProdutos().then(r => console.log('Produtos enviados à central:', r.ativos), e => console.error('Produtos não enviados:', e.message));
-const diaria = () => cobranca.conferenciaDiaria().then(cobranca.acertarCortesias).catch(e => console.error('conferência diária', e.message));
+const diaria = () => cobranca.conferenciaDiaria().then(cobranca.acertarCortesias).catch(e => console.error('conferência diária', e.message)).then(rotinaDeEncerramento).catch(e => console.error('fim de contrato', e.message));
 /* O endereço de quem entrou fica 6 meses (Marco Civil da Internet, art. 15) e depois é apagado. */
 const limpeza = () => Promise.all([pool.query('UPDATE registros SET ip = NULL WHERE ip IS NOT NULL AND em < ?', [agora(-183 * 864e5)]), pool.query('DELETE FROM sessoes WHERE expira_em < ?', [agora()])]).catch(e => console.error('limpeza', e.message));
 setInterval(limpeza, 6 * 36e5).unref(); setTimeout(limpeza, 20e3).unref();

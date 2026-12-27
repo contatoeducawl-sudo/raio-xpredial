@@ -3,7 +3,7 @@
 Plataforma de manutenção predial: site, painel da administração e app do zelador.
 
 - `index.html`: todas as telas. Aberto como arquivo (ou no GitHub Pages) funciona como demonstração, com dados fictícios no navegador. Entregue pelo servidor, usa login, banco e cobrança de verdade.
-- `servidor/`: servidor em Node.js (18.17 ou mais novo) com MySQL ou MariaDB. A cobrança passa pela WL Central; o site nunca guarda CPF, CNPJ ou cartão.
+- `servidor/`: servidor em Node.js (20 ou mais novo) com MySQL ou MariaDB. A cobrança passa pela WL Central; o site nunca guarda CPF, CNPJ ou cartão.
 - `testes/`: a central de teste e os testes da integração. Não precisam ir para o ar.
 
 ## Ligar o servidor
@@ -20,11 +20,18 @@ Plataforma de manutenção predial: site, painel da administração e app do zel
 | `PROXIES` | quantos servidores da hospedagem ficam na frente do aplicativo e informam o endereço do visitante (padrão: 1) |
 | `PASTA_ARQUIVOS` | pasta das fotos e PDFs, fora da pasta do site (padrão: `raiox-arquivos` na pasta pessoal da conta) |
 | `COBRANCA` | `fechada` (padrão, mostra "Em breve") ou `central` (vendas abertas) |
+| `EMAIL_HOST`, `EMAIL_PORTA`, `EMAIL_USUARIO`, `EMAIL_SENHA`, `EMAIL_REMETENTE` | envio dos e-mails automáticos (porta padrão: 465). Sem eles, nenhum e-mail sai e nenhum dado é excluído |
 | `CENTRAL_URL`, `CENTRAL_CHAVE`, `CENTRAL_SEGREDO` | ligação com a WL Central |
 
 ## Cortesias e descontos
 
 Em "Cortesias e descontos", a administração geral dá de 1% a 100% a um cliente, prédio ou torre, com prazo. A cortesia vale sobre o que sobra depois do desconto da segunda torre em diante; entre várias, vale a maior. Com 100% em todas as torres o cliente fica isento e usa a plataforma sem assinatura na central (se havia uma, ela é cancelada). O servidor confere de hora em hora e devolve o valor normal quando o prazo acaba.
+
+## Atraso e fim de contrato
+
+Com o e-mail ligado, o cliente recebe avisos com 1, 10 e 25 dias de atraso. Os textos dizem que o acesso cai com 15 dias: a tolerância na WL Central precisa estar em 15 antes de ligar o e-mail.
+
+O contrato termina quando a assinatura é encerrada e o acesso acaba. A partir daí, o cliente tem 60 dias para baixar os dados. Ele e a administração são avisados no começo e 15 dias antes do fim. A tela "Fim de contrato" mostra os prazos e baixa o backup. Depois dos 60 dias, prédios, pessoas, fotos e documentos são apagados sozinhos; ficam o nome do cliente, o contrato aceito e os pedidos. Nada é apagado se o último aviso não tiver saído por e-mail pelo menos 10 dias antes, ou se a central não responder na hora de conferir. Quem assina de novo dentro do prazo não perde nada.
 
 A WL Central manda os avisos para `POST /api/avisos-central`.
 
