@@ -76,6 +76,9 @@ function estornar(v) {
   if (v.forma === 'BOLETO') { v.estorno_link = `${v.link}?devolver=1`; if (!v.assin) v.situacao = 'devolvendo'; } return true;
 }
 async function tratar(rota, u, p, base) {
+  /* Só dos testes do Raio-X Predial: muda a data de vencimento, ou paga sem mandar o aviso. */
+  if (rota === 'POST /_teste/vencimento') { vendas.get(p.codigo).vencimento = p.vencimento; return { ok: true }; }
+  if (rota === 'POST /_teste/pagar_sem_aviso') { pagar(vendas.get(p.codigo)); return { ok: true }; }
   let m = rota.match(/^POST \/_teste\/(pagar|vencer|devolver|fim|aviso)$/);
   if (m) {
     if (m[1] === 'aviso') return { site_respondeu: await avisar(null, 'ligacao_teste') };

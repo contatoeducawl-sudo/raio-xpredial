@@ -29,10 +29,11 @@ const desligar = p => new Promise(r => { if (p.exitCode !== null) return r(); p.
 const ligarCentral = async () => { central = await ligar('testes/central-de-teste.mjs', ['--porta', String(PC), '--aviso', SITE + '/api/avisos-central', '--dominio', 'raio-xpredial.com.br'], {}, 'segredo:'); };
 const pasta = mkdtempSync(path.join(tmpdir(), 'raiox-'));
 const ligarSite = async (cobranca = 'central') => {
-  site = await ligar('servidor/index.mjs', [], { PORT: String(PORTA), SITE_URL: 'https://raio-xpredial.com.br', COBRANCA: cobranca, CENTRAL_URL: CENTRAL, CENTRAL_CHAVE: CHAVE, CENTRAL_SEGREDO: SEGREDO,
-    SEGREDO_SITE: 'x'.repeat(40), DB_HOST, DB_PORT, DB_USER, DB_SENHA, DB_NAME: BANCO, PASTA_ARQUIVOS: pasta, ADMIN_EMAIL: 'dona@exemplo.com', ADMIN_SENHA: 'Varanda90417' }, 'no ar na porta');
+  site = await ligar('servidor/index.mjs', [], ENV_SITE(cobranca), 'no ar na porta');
   await espera(300);
 };
+const ENV_SITE = cobranca => ({ PORT: String(PORTA), SITE_URL: 'https://raio-xpredial.com.br', COBRANCA: cobranca, CENTRAL_URL: CENTRAL, CENTRAL_CHAVE: CHAVE, CENTRAL_SEGREDO: SEGREDO,
+    SEGREDO_SITE: 'x'.repeat(40), DB_HOST, DB_PORT, DB_USER, DB_SENHA, DB_NAME: BANCO, PASTA_ARQUIVOS: pasta, ADMIN_EMAIL: 'dona@exemplo.com', ADMIN_SENHA: 'Varanda90417' });
 
 /* um navegador por pessoa: guarda só o cookie */
 class Pessoa {
@@ -143,6 +144,22 @@ try {
     await simular('vencer', r.assinatura.codigo); assert.equal(await tem(p), false); assert.equal((await p.get('/api/assinatura')).atual.situacao, 'atrasada');
     await simular('pagar', r.assinatura.codigo); assert.equal(await tem(p), true);
     await simular('fim', r.assinatura.codigo); assert.equal(await tem(p), false);
+  });
+
+  await teste('extra. 30 dias de atraso cancelam a assinatura; 29 dias não; pagar recomeça a conta', async () => {
+    const abrir = async (mail, i) => { const [p, r] = await assinar(mail, { documento: cnpj(i) }); await simular('pagar', r.assinatura.codigo); await simular('vencer', r.assinatura.codigo); return [p, r.assinatura]; };
+    const [p1, a1] = await abrir('mes@exemplo.com', 50), [p2, a2] = await abrir('quase@exemplo.com', 51), [p3, a3] = await abrir('pagou@exemplo.com', 52);
+    const dia = n => new Date(Date.now() - n * 864e5).toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' });
+    for (const [a, d] of [[a1, 30], [a2, 29], [a3, 45]]) await chamarCentral('POST', '/_teste/vencimento', { codigo: a.codigo, vencimento: dia(d) });
+    for (const p of [p1, p2, p3]) await p.post('/api/assinatura/conferir');
+    // o terceiro paga, mas o aviso se perde: o site ainda acha que ele deve
+    await db.query('UPDATE pedidos SET atraso_desde = ? WHERE referencia = ?', [dia(45), a3.referencia]);
+    await chamarCentral('POST', '/_teste/pagar_sem_aviso', { codigo: a3.codigo });
+    await desligar(site); await db.query("DELETE FROM ajustes WHERE nome = 'ultima_conferencia'");
+    await new Promise((ok, ruim) => { const f = spawn(process.execPath, ['--input-type=module', '-e', "const c = await import('./servidor/cobranca.mjs'); await c.conferenciaDiaria(); process.exit(0)"], { cwd: raiz, stdio: 'inherit', env: { PATH: process.env.PATH, ...ENV_SITE('central') } }); f.on('exit', c => c ? ruim(new Error('conferência: ' + c)) : ok()); });
+    await ligarSite();
+    const sit = async p => (await p.get('/api/assinatura')).pedidos[0].situacao;
+    assert.equal(await sit(p1), 'cancelada'); assert.equal(await sit(p2), 'atrasada'); assert.equal(await sit(p3), 'ativa'); assert.equal(await tem(p3), true);
   });
 
   await teste('9. compra anterior continua valendo com o pedido novo cancelado', async () => {

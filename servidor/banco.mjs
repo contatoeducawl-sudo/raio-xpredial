@@ -56,7 +56,8 @@ const TABELAS = [
 const COLUNAS = [
   ['usuarios', 'duas_etapas', 'VARCHAR(200) NULL'], ['usuarios', 'duas_etapas_nova', 'VARCHAR(200) NULL'],
   ['usuarios', 'duas_etapas_passo', 'BIGINT NOT NULL DEFAULT 0'], ['usuarios', 'duas_etapas_reserva', 'TEXT NULL'],
-  ['sessoes', 'vista_em', 'DATETIME NULL'], ['registros', 'ip', 'VARCHAR(45) NULL']
+  ['sessoes', 'vista_em', 'DATETIME NULL'], ['registros', 'ip', 'VARCHAR(45) NULL'],
+  ['pedidos', 'atraso_desde', 'DATE NULL']
 ];
 export async function criarTabelas() {
   for (const t of TABELAS) await pool.query(t + ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');

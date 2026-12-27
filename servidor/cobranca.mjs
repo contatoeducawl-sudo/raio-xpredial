@@ -1,7 +1,7 @@
 /* Assinaturas: tudo o que fala com a WL Central. O acesso do cliente só muda pelo que ela responde. */
 import { CentralWL, ErroCentral } from './central-wl.mjs';
 import { config } from './config.mjs';
-import { agora, hoje, linhas, pool, transacao, uma } from './banco.mjs';
+import { agora, hoje, linhas, pool, registrar, transacao, uma } from './banco.mjs';
 import { documentoOk, celular, digitos, novoId, Recusa, resumoDocumento } from './seguranca.mjs';
 import { listaDeProdutos, montarCarrinho } from './produtos.mjs';
 
@@ -73,15 +73,21 @@ export function retratoPedido(p) {
 /* ---------- gravar o que a central respondeu ---------- */
 const endereco = v => { try { const u = new URL(v); return u.protocol === 'https:' || (u.protocol === 'http:' && u.hostname === '127.0.0.1') ? u.href.slice(0, 500) : null; } catch { return null; } };
 const data = v => /^\d{4}-\d\d-\d\d/.test(v ?? '') ? String(v).slice(0, 10) : null;
+/* Vencimento mais antigo sem pagamento. Um pagamento novo recomeça a conta; com tudo em dia, fica vazio. */
+function atrasoDesde(p, v, pago) {
+  const venc = data(v.vencimento);
+  if (!venc || venc >= hoje() || !['atrasada', 'vencida', 'aguardando', 'aberta'].includes(v.situacao)) return null;
+  return p.atraso_desde && p.atraso_desde < venc && p.pago_em === pago ? p.atraso_desde : venc;
+}
 const aplicarVenda = v => transacao(async c => {
   const p = await uma('SELECT * FROM pedidos WHERE referencia = ? FOR UPDATE', [String(v?.referencia ?? '')], c);
   if (!p || !v.codigo || (p.codigo && p.codigo !== v.codigo)) { console.error('venda da central sem pedido correspondente no site'); return false; }
   const itens = Array.isArray(v.itens) && v.itens.length ? JSON.stringify(v.itens.map(i => ({ produto: String(i.produto), quantidade: Number(i.quantidade) }))) : p.itens;
   const pago = data(v.pago_em);
   await c.query(`UPDATE pedidos SET codigo = ?, itens = ?, valor = ?, situacao = ?, acesso = ?, acesso_ate = ?, teste_ate = ?, vencimento = ?, pago_em = ?,
-    primeiro_pago_em = COALESCE(primeiro_pago_em, ?), link = ?, nota_fiscal = ?, estorno_link = ?, conferido_em = ? WHERE referencia = ?`,
+    primeiro_pago_em = COALESCE(primeiro_pago_em, ?), link = ?, nota_fiscal = ?, estorno_link = ?, atraso_desde = ?, conferido_em = ? WHERE referencia = ?`,
   [v.codigo, itens, Number(v.valor) || p.valor, String(v.situacao).slice(0, 20), v.acesso === true ? 1 : 0, data(v.acesso_ate), data(v.teste_ate) ?? p.teste_ate, data(v.vencimento), pago,
-    pago, endereco(v.link), endereco(v.nota_fiscal), endereco(v.estorno_link), agora(), p.referencia]);
+    pago, endereco(v.link), endereco(v.nota_fiscal), endereco(v.estorno_link), atrasoDesde(p, v, pago), agora(), p.referencia]);
   return true;
 });
 /* Depois de um pedido à central: grava a situação de agora. Se a consulta falhar, vale a resposta do próprio pedido. */
@@ -230,6 +236,23 @@ export async function reembolsar(p, daAdministracao = false) {
   await umPedidoPorVez(p.cliente_id, async () => gravarResposta(p.cliente_id, await pedir(c => c.estornar(p.codigo))));
 }
 
+/* Regra do contrato: com 30 dias de atraso, a assinatura é cancelada. Antes de cancelar, confere de novo na central. Nenhum dado é apagado. */
+export const DIAS_CANCELAR = 30;
+async function cancelarAtrasadas() {
+  let falhas = 0;
+  for (const { referencia } of await linhas('SELECT referencia FROM pedidos WHERE codigo IS NOT NULL AND atraso_desde <= ? AND situacao NOT IN (?)', [hoje(-DIAS_CANCELAR), ENCERRADAS])) {
+    const ler = () => uma('SELECT * FROM pedidos WHERE referencia = ?', [referencia]);
+    try {
+      await conferirPedido(await ler());
+      const p = await ler();
+      if (!p.atraso_desde || p.atraso_desde > hoje(-DIAS_CANCELAR) || ENCERRADAS.includes(p.situacao)) continue;
+      await cancelar(p);
+      await registrar({ nome: 'Sistema', cliente_id: p.cliente_id }, `Assinatura cancelada: ${DIAS_CANCELAR} dias de atraso (${p.referencia})`);
+    } catch (e) { falhas++; console.error('cancelamento por atraso', e.message); }
+  }
+  return falhas;
+}
+
 /* ---------- rede de segurança ---------- */
 const PARA_CONFERIR = `(acesso = 1 OR (situacao IN ('aguardando','aberta') AND criado_em > ?) OR situacao IN ('teste','ativa','vencida','atrasada','devolvendo','contestada'))`;
 async function conferirLista(lista) {
@@ -242,7 +265,7 @@ export async function conferenciaDiaria() {
   await pool.query("INSERT IGNORE INTO ajustes (nome, valor) VALUES ('ultima_conferencia', '')");
   const [r] = await pool.query("UPDATE ajustes SET valor = ? WHERE nome = 'ultima_conferencia' AND valor <> ?", [hoje(), hoje()]);
   if (!r.affectedRows) return;
-  const falhas = await conferirLista(await linhas(`SELECT * FROM pedidos WHERE ${PARA_CONFERIR}`, [agora(-40 * 864e5)]));
+  const falhas = await conferirLista(await linhas(`SELECT * FROM pedidos WHERE ${PARA_CONFERIR}`, [agora(-40 * 864e5)])) + await cancelarAtrasadas();
   if (falhas) await pool.query("UPDATE ajustes SET valor = '' WHERE nome = 'ultima_conferencia'");
 }
 /* Quando a pessoa entra: confere o que não foi conferido nas últimas 24 horas. */
