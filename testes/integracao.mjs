@@ -222,6 +222,47 @@ try {
     assert.equal((await m.get('/api/assinatura')).atual.valor, 309.74);
   });
 
+  await teste('extra. cortesias: desconto e isenção, só pela administração, com prazo que acaba sozinho', async () => {
+    const dar = b => dona.post('/api/admin/cortesias', { prazo: '3', ...b }), ver = async (cliente, percentual) => (await dona.get('/api/admin/cortesias')).cortesias.find(k => k.cliente === cliente && k.percentual === percentual), CL = 'Condomínio cortesia';
+    const naCentral = async cod => (await chamarCentral('GET', '/api/v1/vendas/' + cod));
+    const [p, r] = await assinar('cortesia@exemplo.com', { documento: cnpj(40), torres: [torre(150), torre(150, 'Torre B')] }), cod = r.assinatura.codigo;
+    const { cid } = (await p.get('/api/estado')).sess, pr = (await p.get('/api/estado')).predios[0]; assert.equal((await naCentral(cod)).valor, 269.82);
+    // só a administração, e só com dados válidos
+    assert.equal((await p.post('/api/admin/cortesias', { cliente: cid, percentual: 100, prazo: '1' })).st, 403); assert.equal((await p.get('/api/admin/cortesias')).st, 403); assert.equal((await new Pessoa().get('/api/admin/cortesias')).st, 401);
+    for (const b of [{ percentual: 0 }, { percentual: 101 }, { percentual: 10.5 }, { percentual: 50, prazo: '5' }, { percentual: 50, prazo: 'data', fim: '2020-01-01' }, { percentual: 50, prazo: 'data', fim: '2099-02-31' }]) assert.equal((await dar({ cliente: cid, ...b })).st, 400, JSON.stringify(b));
+    assert.equal((await dar({ cliente: cid, percentual: 50, predio: (await ana.get('/api/estado')).predios[0].id })).st, 404);
+    assert.equal((await dar({ cliente: cid, percentual: 99 })).st, 409); // abaixo de R$ 5,00
+    assert.equal((await dona.get('/api/admin/cortesias')).cortesias.length, 0);
+    // prazo que acaba antes da próxima cobrança não teria efeito
+    assert.equal((await dar({ cliente: cid, percentual: 50, prazo: 'data', fim: new Date().toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' }) })).st, 409);
+    // 50% sobre o que sobra depois dos 20% da segunda torre; a maior cortesia vale, sem somar
+    assert.equal((await dar({ cliente: cid, percentual: 50 })).st, 200); assert.equal((await naCentral(cod)).valor, 134.91); const meia = await ver(CL, 50);
+    assert.equal((await dar({ cliente: cid, percentual: 75, predio: pr.id, torre: pr.tw[1].id })).st, 200); assert.equal((await naCentral(cod)).valor, 104.93); const b75 = await ver(CL, 75);
+    const a = await p.get('/api/assinatura'); assert.equal(a.atual.valor, 104.93); assert.equal(a.carrinho.desconto_demais, 29.98); assert.equal(a.carrinho.cortesia, 164.89); assert.ok(!JSON.stringify(a).includes('motivo'));
+    // a cortesia acompanha a mudança de torres
+    await p.post(`/api/predios/${pr.id}/torres`, { torres: [...pr.tw, torre(90, 'Torre C')] }); assert.equal((await naCentral(cod)).valor, 144.89);
+    await p.post(`/api/predios/${pr.id}/torres`, { torres: pr.tw });
+    assert.equal((await dona.post(`/api/admin/cortesias/${b75.id}/encerrar`)).st, 200); assert.equal((await naCentral(cod)).valor, 134.91);
+    // o prazo acaba: a rotina do servidor devolve o valor normal
+    await db.query('UPDATE cortesias SET fim = CURDATE() - INTERVAL 2 DAY WHERE id = ?', [meia.id]);
+    Object.assign(process.env, { SITE_URL: 'https://raio-xpredial.com.br', CENTRAL_URL: CENTRAL, CENTRAL_CHAVE: CHAVE, CENTRAL_SEGREDO: SEGREDO, SEGREDO_SITE: 'x'.repeat(40), DB_HOST, DB_PORT, DB_USER, DB_SENHA, DB_NAME: BANCO });
+    const { acertarCortesias } = await import('../servidor/cobranca.mjs'), { pool } = await import('../servidor/banco.mjs');
+    await acertarCortesias(); await pool.end();
+    assert.equal((await naCentral(cod)).valor, 269.82); assert.equal((await p.get('/api/assinatura')).atual.valor, 269.82); assert.equal((await ver(CL, 50)).st, 'terminada');
+    // isenção com assinatura em andamento: avisa antes, depois cancela a cobrança e mantém o acesso
+    const av = await dar({ cliente: cid, percentual: 100 }); assert.equal(av.st, 409); assert.equal(av.encerra, true); assert.equal((await naCentral(cod)).situacao, 'teste');
+    assert.equal((await dar({ cliente: cid, percentual: 100, encerrar: true })).st, 200); assert.equal((await naCentral(cod)).situacao, 'cancelada'); assert.equal(await tem(p), true); assert.equal((await p.get('/api/assinatura')).isento, true);
+    const compra = () => p.post('/api/assinatura/comprar', { chave: randomBytes(20).toString('hex'), documento: cnpj(40), forma: 'PIX' }); assert.equal((await compra()).st, 409);
+    await db.query('UPDATE cortesias SET fim = CURDATE() - INTERVAL 2 DAY WHERE id = ?', [(await ver(CL, 100)).id]);
+    assert.equal(await tem(p), false); assert.ok((await p.get('/api/assinatura')).isencao_fim); assert.equal((await compra()).valor, 269.82);
+    // isenção de quem nunca assinou, só de uma torre: a torre nova não pode derrubar o acesso
+    const c = await dona.post('/api/admin/clientes', { tipo: 'Administradora', nome: 'Cliente Isento', resp: 'Rui', email: 'isento@exemplo.com', tel: '1133334444', senha: 'Carteira123' }), m = new Pessoa();
+    const x = await dona.post('/api/predios', { cliente: c.id, predio: predio('Prédio isento'), torres: [torre(90)] }); await m.post('/api/entrar', { perfil: 'adm', email: 'isento@exemplo.com', senha: 'Carteira123' }); assert.equal(await tem(m), false);
+    assert.equal((await dar({ cliente: c.id, percentual: 100, prazo: 'sem', predio: x.id, torre: x.tw[0].id })).st, 200); assert.equal(await tem(m), true);
+    const t = await m.post(`/api/predios/${x.id}/torres`, { torres: [...x.tw, torre(90, 'Torre B')] }); assert.equal(t.st, 409); assert.match(t.erro, /isenção/); assert.equal(await tem(m), true);
+    assert.equal((await dona.post(`/api/admin/cortesias/${(await ver('Cliente Isento', 100)).id}/encerrar`)).st, 200); assert.equal(await tem(m), false);
+  });
+
   await teste('11. com a central desligada o site segue no ar e a compra pede para tentar de novo', async () => {
     await desligar(central); assert.equal((await fetch(SITE + '/')).status, 200); assert.equal(await tem(ana), true);
     const corpo = cadastro('fora@exemplo.com', { documento: cnpj(20) }), p = new Pessoa(), r = await p.post('/api/assinar', corpo);

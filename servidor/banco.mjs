@@ -38,6 +38,11 @@ const TABELAS = [
     vencimento DATE NULL, pago_em DATE NULL, primeiro_pago_em DATE NULL, link VARCHAR(500) NULL, nota_fiscal VARCHAR(500) NULL, estorno_link VARCHAR(500) NULL,
     criado_em DATETIME NOT NULL, conferido_em DATETIME NULL,
     INDEX (cliente_id), INDEX (situacao), INDEX (doc_resumo), FOREIGN KEY (cliente_id) REFERENCES clientes(id))`,
+  /* Descontos e isenções dados pela administração. Sem prédio: vale para o cliente inteiro. Sem torre: para todas as torres do prédio. Sem fim: até ser encerrada. */
+  `CREATE TABLE IF NOT EXISTS cortesias (
+    id VARCHAR(32) PRIMARY KEY, cliente_id VARCHAR(32) NOT NULL, predio_id VARCHAR(32) NULL, torre_id VARCHAR(32) NULL, percentual INT NOT NULL,
+    inicio DATE NOT NULL, fim DATE NULL, motivo VARCHAR(200) NOT NULL DEFAULT '', usuario_id VARCHAR(32) NOT NULL, criado_em DATETIME NOT NULL, encerrada_em DATETIME NULL,
+    INDEX (cliente_id), FOREIGN KEY (cliente_id) REFERENCES clientes(id))`,
   `CREATE TABLE IF NOT EXISTS arquivos (
     id VARCHAR(32) PRIMARY KEY, cliente_id VARCHAR(32) NOT NULL, predio_id VARCHAR(32) NULL, tipo VARCHAR(40) NOT NULL, tamanho INT NOT NULL,
     usuario_id VARCHAR(32) NOT NULL, criado_em DATETIME NOT NULL, INDEX (predio_id), INDEX (cliente_id))`,

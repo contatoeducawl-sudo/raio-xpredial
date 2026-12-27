@@ -7,6 +7,9 @@ import { listaDeProdutos, montarCarrinho } from './produtos.mjs';
 
 const { url, chave, segredo } = config.central;
 export const central = url && chave && segredo ? new CentralWL(url, chave, segredo) : null;
+/* A central recusa cobranças abaixo deste valor. */
+const MINIMO = 5;
+const ABAIXO_DO_MINIMO = 'Com este desconto a mensalidade ficaria abaixo de R$ 5,00, o mínimo que a cobrança aceita. Use um desconto menor ou a isenção (100%).';
 export const aberta = () => config.cobranca === 'central' && !!central;
 
 const INSTANTES = 'O pagamento está indisponível agora. Tente de novo em instantes. Nada foi cobrado.';
@@ -38,13 +41,24 @@ const umPedidoPorVez = (clienteId, fn) => emFila('pedido:' + clienteId, fn);
 const umaGravacaoPorVez = (clienteId, fn) => emFila('gravar:' + clienteId, fn);
 
 /* ---------- leitura ---------- */
-export const temAcesso = async clienteId => !!(await uma('SELECT 1 AS s FROM pedidos WHERE cliente_id = ? AND acesso = 1 LIMIT 1', [clienteId]));
+const acessoPago = async (clienteId, c = pool) => !!(await uma('SELECT 1 AS s FROM pedidos WHERE cliente_id = ? AND acesso = 1 LIMIT 1', [clienteId], c));
+export const temAcesso = async clienteId => await acessoPago(clienteId) || await isento(clienteId);
 /* A assinatura em andamento; sem nenhuma, a última que existiu. */
 export const assinaturaAtual = (clienteId, c = pool) =>
   uma(`SELECT * FROM pedidos WHERE cliente_id = ? AND situacao <> 'recusada' ORDER BY (situacao IN ('cancelada','estornada')), criado_em DESC LIMIT 1`, [clienteId], c);
 const emAndamento = (clienteId, c = pool) => uma('SELECT * FROM pedidos WHERE cliente_id = ? AND situacao NOT IN (?) ORDER BY criado_em DESC LIMIT 1', [clienteId, ENCERRADAS], c);
 export const torresCobradas = (clienteId, c = pool) => linhas(`SELECT t.*, p.nome AS predio FROM torres t JOIN predios p ON p.id = t.predio_id
   WHERE p.cliente_id = ? AND p.removido_em IS NULL AND p.liberado_em IS NOT NULL ORDER BY p.criado_em, t.predio_id, t.ordem`, [clienteId], c);
+export const cortesiasAtivas = (clienteId, c = pool) => linhas('SELECT * FROM cortesias WHERE cliente_id = ? AND encerrada_em IS NULL AND inicio <= ? AND (fim IS NULL OR fim >= ?) ORDER BY criado_em', [clienteId, hoje(), hoje()], c);
+export const carrinhoDe = async (clienteId, c = pool) => montarCarrinho(await torresCobradas(clienteId, c), await cortesiasAtivas(clienteId, c));
+/* Isento: 100% para o cliente inteiro, ou para todas as torres dele. Usa a plataforma sem assinatura na central, que não cobra valor zero. */
+export async function isento(clienteId, c = pool) {
+  const l = (await cortesiasAtivas(clienteId, c)).filter(x => x.percentual === 100);
+  if (!l.length) return false;
+  if (l.some(x => !x.predio_id)) return true;
+  const car = montarCarrinho(await torresCobradas(clienteId, c), l);
+  return car.itens.length > 0 && car.valor === 0;
+}
 
 const podeReembolsar = p => !!p.codigo && !!p.pago_em && p.pago_em === p.primeiro_pago_em && p.pago_em >= hoje(-7) && !p.estorno_link && !['estornada', 'devolvendo', 'cancelada'].includes(p.situacao);
 export function retratoPedido(p) {
@@ -117,8 +131,10 @@ export async function comprar({ usuario, cliente, documento, forma, chave: tenta
       await c.query('SELECT id FROM clientes WHERE id = ? FOR UPDATE', [cliente.id]);
       const ja = await emAndamento(cliente.id, c);
       if (ja?.codigo) return ja;
-      const car = montarCarrinho(await torresCobradas(cliente.id, c));
+      if (await isento(cliente.id, c)) throw new Recusa('Esta conta está isenta: não há nada a pagar.', 409);
+      const car = await carrinhoDe(cliente.id, c);
       if (!car.itens.length) throw new Recusa('Cadastre as torres e o número de unidades antes de assinar.');
+      if (car.valor < MINIMO) throw new Recusa(ABAIXO_DO_MINIMO, 409);
       const itens = JSON.stringify(car.itens);
       if (ja) {
         if (ja.itens === itens && Number(ja.valor) === car.valor && ja.doc_resumo === doc && ja.forma === forma) return ja;
@@ -149,28 +165,59 @@ export async function comprar({ usuario, cliente, documento, forma, chave: tenta
   });
 }
 
-/* ---------- mudar torres: a assinatura acompanha, ou nada muda ---------- */
-export const mudarTorres = (clienteId, mudar) => umPedidoPorVez(clienteId, async () => {
-  let nova = null;
-  const r = await transacao(async c => {
-    await c.query('SELECT id FROM clientes WHERE id = ? FOR UPDATE', [clienteId]);
-    const r = await mudar(c);
-    const p = await emAndamento(clienteId, c);
-    if (!p) return r;
-    const car = montarCarrinho(await torresCobradas(clienteId, c));
-    if (!car.itens.length) throw new Recusa('A assinatura precisa de pelo menos uma torre. Para encerrar, cancele a assinatura.', 409);
-    const igual = JSON.stringify(JSON.parse(p.itens).map(i => [i.produto, i.quantidade])) === JSON.stringify(car.itens.map(i => [i.produto, i.quantidade])) && Number(p.valor) === car.valor;
-    if (igual) return r;
-    if (!p.codigo) throw new Recusa('Há uma assinatura esperando a resposta do pagamento. Tente de novo em instantes.', 409);
-    nova = { referencia: p.referencia, desconto: car.desconto, venda: await pedir(x => x.alterar(p.codigo, { itens: car.itens, desconto: car.desconto })) };
+/* ---------- mudar torres ou cortesias: a assinatura acompanha, ou nada muda ----------
+   manterIsencao: recusa a mudança que tiraria o acesso de quem usa sem pagar.
+   encerrar: se não sobrar nada a cobrar, cancela a assinatura na central. */
+async function mudarCobranca(clienteId, mudar, { manterIsencao = false, encerrar = false } = {}) {
+  return umPedidoPorVez(clienteId, async () => {
+    let nova = null;
+    const r = await transacao(async c => {
+      await c.query('SELECT id FROM clientes WHERE id = ? FOR UPDATE', [clienteId]);
+      const dependia = manterIsencao && !await acessoPago(clienteId, c) && await isento(clienteId, c);
+      const r = await mudar(c);
+      const p = await emAndamento(clienteId, c), livre = await isento(clienteId, c);
+      if (dependia && !livre) throw new Recusa('A isenção desta conta não cobre a mudança, e o acesso seria cortado. A equipe do Raio-X Predial precisa ampliar a isenção antes.', 409);
+      const car = await carrinhoDe(clienteId, c);
+      if (!livre && car.valor > 0 && car.valor < MINIMO) throw new Recusa(ABAIXO_DO_MINIMO, 409);
+      if (!p) return r;
+      if (livre) {
+        if (!encerrar) throw new Recusa('Este cliente tem uma assinatura em andamento. Com a isenção, ela é cancelada na WL Central.', 409, { encerra: true });
+        if (!p.codigo) throw new Recusa('Há uma assinatura esperando a resposta do pagamento. Tente de novo em instantes.', 409);
+        nova = { referencia: p.referencia, desconto: Number(p.desconto), venda: await pedir(x => x.cancelar(p.codigo)) };
+        return r;
+      }
+      if (!car.itens.length) throw new Recusa('A assinatura precisa de pelo menos uma torre. Para encerrar, cancele a assinatura.', 409);
+      const igual = JSON.stringify(JSON.parse(p.itens).map(i => [i.produto, i.quantidade])) === JSON.stringify(car.itens.map(i => [i.produto, i.quantidade])) && Number(p.valor) === car.valor;
+      if (igual) return r;
+      if (!p.codigo) throw new Recusa('Há uma assinatura esperando a resposta do pagamento. Tente de novo em instantes.', 409);
+      nova = { referencia: p.referencia, desconto: car.desconto, venda: await pedir(x => x.alterar(p.codigo, { itens: car.itens, desconto: car.desconto })) };
+      return r;
+    });
+    if (nova) {
+      await pool.query('UPDATE pedidos SET desconto = ? WHERE referencia = ?', [nova.desconto, nova.referencia]);
+      await gravarResposta(clienteId, nova.venda);
+    }
     return r;
   });
-  if (nova) {
-    await pool.query('UPDATE pedidos SET desconto = ? WHERE referencia = ?', [nova.desconto, nova.referencia]);
-    await gravarResposta(clienteId, nova.venda);
+}
+export const mudarTorres = (clienteId, mudar) => mudarCobranca(clienteId, mudar, { manterIsencao: true });
+
+/* ---------- cortesias: desconto ou isenção dados pela administração ---------- */
+/* Dia do próximo vencimento: o da cobrança em aberto ou, com tudo pago, o fim do período pago. */
+export const proximaCobranca = p => p && !ENCERRADAS.includes(p.situacao) ? p.vencimento ?? p.acesso_ate : null;
+export const conceder = (d, encerrar) => mudarCobranca(d.cliente_id, async c => {
+  const prox = proximaCobranca(await emAndamento(d.cliente_id, c));
+  if (d.percentual < 100 && d.fim && prox && prox > d.fim) throw new Recusa(`A próxima cobrança deste cliente vence em ${prox.split('-').reverse().join('/')}, depois do fim deste prazo. Escolha um prazo maior.`, 409);
+  await c.query('INSERT INTO cortesias SET ?', [d]);
+}, { encerrar });
+export const encerrarCortesia = x => mudarCobranca(x.cliente_id, c => c.query('UPDATE cortesias SET encerrada_em = ? WHERE id = ? AND encerrada_em IS NULL', [agora(), x.id]));
+/* O prazo acabou: a assinatura volta ao valor normal na central. Se ela não responder, tenta de novo na próxima hora. */
+export async function acertarCortesias() {
+  if (!central) return;
+  for (const { cliente_id: id } of await linhas('SELECT DISTINCT p.cliente_id FROM pedidos p JOIN cortesias k ON k.cliente_id = p.cliente_id WHERE p.codigo IS NOT NULL AND p.situacao NOT IN (?)', [ENCERRADAS])) {
+    try { await mudarCobranca(id, () => {}); } catch (e) { console.error('cortesias', e.message); }
   }
-  return r;
-});
+}
 
 /* ---------- cancelar e reembolsar ---------- */
 export async function cancelar(p) {

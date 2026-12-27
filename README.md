@@ -22,6 +22,10 @@ Plataforma de manutenção predial: site, painel da administração e app do zel
 | `COBRANCA` | `fechada` (padrão, mostra "Em breve") ou `central` (vendas abertas) |
 | `CENTRAL_URL`, `CENTRAL_CHAVE`, `CENTRAL_SEGREDO` | ligação com a WL Central |
 
+## Cortesias e descontos
+
+Em "Cortesias e descontos", a administração geral dá de 1% a 100% a um cliente, prédio ou torre, com prazo. A cortesia vale sobre o que sobra depois do desconto da segunda torre em diante; entre várias, vale a maior. Com 100% em todas as torres o cliente fica isento e usa a plataforma sem assinatura na central (se havia uma, ela é cancelada). O servidor confere de hora em hora e devolve o valor normal quando o prazo acaba.
+
 A WL Central manda os avisos para `POST /api/avisos-central`.
 
 ## Segurança

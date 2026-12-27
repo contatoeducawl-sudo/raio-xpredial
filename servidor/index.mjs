@@ -87,8 +87,8 @@ async function cuidaDePessoas(u, predioId) {
 const ST = { teste: 'Teste', ativa: 'Ativa', paga: 'Ativa', atrasada: 'Em atraso', vencida: 'Em atraso', aguardando: 'Aguardando pagamento', cancelada: 'Cancelada' };
 const pessoasDe = async id => (await linhas("SELECT id, nome, funcao AS papel FROM usuarios WHERE predio_id = ? AND removido_em IS NULL ORDER BY perfil = 'zelador', criado_em", [id]));
 async function clienteParaTela(cli, completo) {
-  const p = await cobranca.assinaturaAtual(cli.id), acesso = await cobranca.temAcesso(cli.id);
-  const st = p ? (acesso ? ST[p.situacao] ?? p.situacao : 'Suspensa') : 'Sem assinatura';
+  const p = await cobranca.assinaturaAtual(cli.id), acesso = await cobranca.temAcesso(cli.id), isento = await cobranca.isento(cli.id);
+  const st = isento ? (completo ? 'Isento' : 'Ativa') : p ? (acesso ? ST[p.situacao] ?? p.situacao : 'Suspensa') : 'Sem assinatura';
   if (!completo) return { id: cli.id, tipo: cli.tipo, nome: cli.nome, st, acesso };
   const r = { id: cli.id, tipo: cli.tipo, nome: cli.nome, resp: cli.resp, plano: p ? 'Assinatura mensal por torre' : '', valor: p && !['cancelada', 'estornada'].includes(p.situacao) ? Number(p.valor) : '',
     venc: p?.vencimento ?? '', st, acesso };
@@ -127,9 +127,11 @@ async function estado(u) {
 }
 async function assinaturaParaTela(cli) {
   const p = await cobranca.assinaturaAtual(cli.id), l = await linhas("SELECT * FROM pedidos WHERE cliente_id = ? AND situacao <> 'recusada' ORDER BY criado_em DESC", [cli.id]);
-  const torres = await cobranca.torresCobradas(cli.id), car = montarCarrinho(torres);
-  const usou = l.some(x => x.teste_ate);
-  return { cobranca: cobranca.aberta() ? 'central' : 'fechada', acesso: await cobranca.temAcesso(cli.id), atual: p && cobranca.retratoPedido(p), pedidos: l.map(cobranca.retratoPedido), carrinho: car, dias_teste: usou ? 0 : DIAS_TESTE,
+  const torres = await cobranca.torresCobradas(cli.id), car = montarCarrinho(torres, await cobranca.cortesiasAtivas(cli.id));
+  const usou = l.some(x => x.teste_ate), isento = await cobranca.isento(cli.id);
+  const cortesias = (await cobranca.cortesiasAtivas(cli.id)).map(c => ({ predio_id: c.predio_id, torre_id: c.torre_id, percentual: c.percentual, fim: c.fim }));
+  const fim = isento ? null : (await uma('SELECT MAX(COALESCE(DATE(encerrada_em), fim)) AS dia FROM cortesias WHERE cliente_id = ? AND percentual = 100 AND (encerrada_em IS NOT NULL OR fim < ?)', [cli.id, hoje()])).dia;
+  return { cobranca: cobranca.aberta() ? 'central' : 'fechada', acesso: await cobranca.temAcesso(cli.id), atual: p && cobranca.retratoPedido(p), pedidos: l.map(cobranca.retratoPedido), carrinho: car, isento, isencao_fim: fim, cortesias, dias_teste: usou ? 0 : DIAS_TESTE,
     torres: torres.map(t => ({ predio_id: t.predio_id, predio: t.predio, id: t.id, nome: t.nome, unid: t.unidades, pav: t.pavimentos, valor: montarCarrinho([t]).subtotal })) };
 }
 
@@ -440,6 +442,52 @@ rota('POST', '/api/admin/clientes/:id/logo', async ({ u, q, b }) => {
   await pool.query('UPDATE clientes SET logo = ? WHERE id = ?', [id, cli.id]); return { url: 'api/logo/' + id };
 }, { max: 9e6 });
 
+/* administração geral: cortesias e descontos */
+const PRAZOS = [1, 2, 3, 6, 12];
+/* Mesmo dia, n meses à frente; em mês mais curto, o último dia dele. */
+function daquiAMeses(n) {
+  const [a, m, d] = hoje().split('-').map(Number), ultimo = new Date(Date.UTC(a, m + n, 0)).getUTCDate();
+  return new Date(Date.UTC(a, m - 1 + n, Math.min(d, ultimo))).toISOString().slice(0, 10);
+}
+function lerPrazo(b) {
+  if (b.prazo === 'sem') return null;
+  if (b.prazo === 'data') {
+    const d = String(b.fim ?? ''), x = new Date(d + 'T12:00:00Z');
+    if (!/^20\d\d-\d\d-\d\d$/.test(d) || isNaN(x) || x.toISOString().slice(0, 10) !== d || d < hoje()) throw new Recusa('Escolha uma data de hoje em diante.');
+    return d;
+  }
+  if (!PRAZOS.includes(Number(b.prazo))) throw new Recusa('Escolha o prazo.');
+  return daquiAMeses(Number(b.prazo));
+}
+rota('GET', '/api/admin/cortesias', async ({ u }) => {
+  soAdmin(u);
+  const clientes = await Promise.all((await linhas('SELECT * FROM clientes WHERE removido_em IS NULL ORDER BY nome')).map(async c => {
+    const torres = await cobranca.torresCobradas(c.id), car = montarCarrinho(torres, await cobranca.cortesiasAtivas(c.id)), p = await cobranca.assinaturaAtual(c.id), proxima = cobranca.proximaCobranca(p);
+    return { id: c.id, nome: c.nome, tipo: c.tipo, email: c.email, valor: car.valor, proxima, torres: torres.map((t, i) => ({ id: t.id, nome: t.nome, predio_id: t.predio_id, predio: t.predio, ...car.torres[i] })) };
+  }));
+  const l = await linhas(`SELECT k.*, c.nome AS cliente, c.email, p.nome AS predio, t.nome AS torre FROM cortesias k JOIN clientes c ON c.id = k.cliente_id
+    LEFT JOIN predios p ON p.id = k.predio_id LEFT JOIN torres t ON t.predio_id = k.predio_id AND t.id = k.torre_id WHERE c.removido_em IS NULL ORDER BY k.criado_em DESC`);
+  return { clientes, cortesias: l.map(k => ({ id: k.id, cliente: k.cliente, email: k.email, percentual: k.percentual, inicio: k.inicio, fim: k.fim, motivo: k.motivo,
+    alvo: !k.predio_id ? 'Todas as torres' : (k.predio ?? 'Prédio') + (k.torre_id ? ' · ' + (k.torre ?? 'torre retirada') : ''), st: k.encerrada_em ? 'encerrada' : k.fim && k.fim < hoje() ? 'terminada' : 'ativa' })) };
+});
+rota('POST', '/api/admin/cortesias', async ({ u, b }) => {
+  soAdmin(u);
+  const cli = await clienteDe(txt(b.cliente, 32)), percentual = Number(b.percentual), pid = txt(b.predio, 32) || null, tid = txt(b.torre, 32) || null;
+  if (!cli) throw new Recusa('Escolha o cliente.');
+  if (!Number.isInteger(percentual) || percentual < 1 || percentual > 100) throw new Recusa('O desconto vai de 1 a 100, sem casas decimais.');
+  if ((tid && !pid) || (pid && !await uma('SELECT 1 AS s FROM predios WHERE id = ? AND cliente_id = ? AND removido_em IS NULL', [pid, cli.id])) || (tid && !await uma('SELECT 1 AS s FROM torres WHERE predio_id = ? AND id = ?', [pid, tid]))) throw new Recusa('Prédio ou torre não encontrado neste cliente.', 404);
+  const d = { id: novoId(), cliente_id: cli.id, predio_id: pid, torre_id: tid, percentual, inicio: hoje(), fim: lerPrazo(b), motivo: txt(b.motivo, 200), usuario_id: u.id, criado_em: agora() };
+  await cobranca.conceder(d, b.encerrar === true);
+  await registrar(u, `${percentual === 100 ? 'Isenção' : `Desconto de ${percentual}%`} para ${cli.nome}, ${d.fim ? 'até ' + d.fim.split('-').reverse().join('/') : 'sem prazo'}`, pid);
+  return { ok: true };
+});
+rota('POST', '/api/admin/cortesias/:id/encerrar', async ({ u, q }) => {
+  soAdmin(u); const x = await uma('SELECT k.*, c.nome FROM cortesias k JOIN clientes c ON c.id = k.cliente_id WHERE k.id = ?', [q.id]);
+  if (!x) throw new Recusa('Cortesia não encontrada.', 404);
+  await cobranca.encerrarCortesia(x); await registrar(u, `Encerrou a cortesia de ${x.percentual}% de ${x.nome}`, x.predio_id);
+  return { ok: true };
+});
+
 /* administração geral: Financeiro */
 const SITUACOES = ['aberta', 'aguardando', 'paga', 'ativa', 'teste', 'vencida', 'atrasada', 'devolvendo', 'estornada', 'contestada', 'cancelada'];
 rota('GET', '/api/admin/resumo', async ({ u, url }) => { soAdmin(u); const mes = url.searchParams.get('mes') ?? ''; return cobranca.resumoNaCentral(/^\d{4}-\d\d$/.test(mes) ? mes : hoje().slice(0, 7)); });
@@ -527,7 +575,7 @@ conferirConfig();
 await criarTabelas(); await prepararPasta(); await primeiroAdministrador(); await redefinirAdministrador(); await prepararPagina();
 servidor.listen(config.porta, () => console.log(`Raio-X Predial no ar na porta ${config.porta}. Cobrança: ${cobranca.aberta() ? 'central' : 'fechada'}.`));
 if (cobranca.central) cobranca.enviarProdutos().then(r => console.log('Produtos enviados à central:', r.ativos), e => console.error('Produtos não enviados:', e.message));
-const diaria = () => cobranca.conferenciaDiaria().catch(e => console.error('conferência diária', e.message));
+const diaria = () => cobranca.conferenciaDiaria().then(cobranca.acertarCortesias).catch(e => console.error('conferência diária', e.message));
 /* O endereço de quem entrou fica 6 meses (Marco Civil da Internet, art. 15) e depois é apagado. */
 const limpeza = () => Promise.all([pool.query('UPDATE registros SET ip = NULL WHERE ip IS NOT NULL AND em < ?', [agora(-183 * 864e5)]), pool.query('DELETE FROM sessoes WHERE expira_em < ?', [agora()])]).catch(e => console.error('limpeza', e.message));
 setInterval(limpeza, 6 * 36e5).unref(); setTimeout(limpeza, 20e3).unref();
