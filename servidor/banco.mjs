@@ -59,7 +59,7 @@ const COLUNAS = [
   ['usuarios', 'duas_etapas', 'VARCHAR(200) NULL'], ['usuarios', 'duas_etapas_nova', 'VARCHAR(200) NULL'],
   ['usuarios', 'duas_etapas_passo', 'BIGINT NOT NULL DEFAULT 0'], ['usuarios', 'duas_etapas_reserva', 'TEXT NULL'],
   ['sessoes', 'vista_em', 'DATETIME NULL'], ['registros', 'ip', 'VARCHAR(45) NULL'],
-  ['pedidos', 'atraso_desde', 'DATE NULL'],
+  ['pedidos', 'atraso_desde', 'DATE NULL'], ['predios', 'relatorio_falha', 'DATE NULL'],
   ['clientes', 'fim_em', 'DATE NULL'], ['clientes', 'copia_em', 'DATE NULL'], ['clientes', 'excluido_em', 'DATETIME NULL']
 ];
 export async function criarTabelas() {

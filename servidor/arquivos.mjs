@@ -37,3 +37,10 @@ export async function apagarArquivos(clienteId) {
     await pool.query('DELETE FROM arquivos WHERE id = ?', [a.id]);
   }
 }
+/* Fotos antigas do prédio que nenhum registro usa mais. */
+export async function apagarSoltos(predioId, antesDe) {
+  const l = await linhas('SELECT id FROM arquivos WHERE predio_id = ? AND criado_em < ?', [predioId, antesDe]);
+  if (!l.length) return;
+  const usados = new Set((await uma('SELECT dados FROM predios WHERE id = ?', [predioId])).dados.match(/api\/arquivos\/[\w-]+/g)?.map(x => x.slice(13)));
+  for (const a of l) if (!usados.has(a.id)) { await rm(caminho(a.id), { force: true }); await pool.query('DELETE FROM arquivos WHERE id = ?', [a.id]); }
+}

@@ -27,6 +27,12 @@ Plataforma de manutenção predial: site, painel da administração e app do zel
 
 Em "Cortesias e descontos", a administração geral dá de 1% a 100% a um cliente, prédio ou torre, com prazo. A cortesia vale sobre o que sobra depois do desconto da segunda torre em diante; entre várias, vale a maior. Com 100% em todas as torres o cliente fica isento e usa a plataforma sem assinatura na central (se havia uma, ela é cancelada). O servidor confere de hora em hora e devolve o valor normal quando o prazo acaba.
 
+## Relatórios e limpeza dos 12 meses
+
+Com o e-mail ligado, cada prédio liberado recebe, no começo do mês, um PDF com tudo o que foi registrado no mês anterior, com fotos (`servidor/relatorios.mjs`). Quando as fotos pesam mais de 11 MB, ele sai em partes, uma por e-mail. Em janeiro sai também o relatório do ano, sem fotos. O mês de cada registro é o dia em que o servidor o recebeu pronto (`fch`); quem muda um registro pronto faz ele entrar no próximo relatório.
+
+Passados 12 meses, saem do banco as rondas, os serviços concluídos, os chamados encerrados, as observações e fotos dos levantamentos e as fotos que ninguém mais usa. Só sai o mês cujos relatórios, mensal e anual, foram aceitos pelo e-mail. Documentos, reformas, cadastro, plano, itens em aberto e serviços com ART ou validade ficam. Se o envio falhar, a administração vê um aviso no painel, o servidor tenta de novo e nada é apagado.
+
 ## Atraso e fim de contrato
 
 Com o e-mail ligado, o cliente recebe avisos 6 e 3 dias antes do vencimento, no dia e, em atraso, a cada 3 dias até pagar ou cancelar. Os textos dizem que o acesso cai com 10 dias, a mesma tolerância da WL Central, e que a assinatura é cancelada com 30.

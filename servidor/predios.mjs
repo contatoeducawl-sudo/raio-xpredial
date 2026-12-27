@@ -1,5 +1,5 @@
 /* Dados de cada prédio. O navegador manda só o que mudou; o servidor confere o que cada perfil pode mudar e junta. */
-import { linhas, transacao, uma } from './banco.mjs';
+import { hoje, linhas, transacao, uma } from './banco.mjs';
 import { idOk, Recusa, txt } from './seguranca.mjs';
 
 const LISTAS = ['sistemas', 'plano', 'os', 'chamados', 'forn', 'docs', 'reformas', 'rondas', 'pend', 'zonas', 'ntf'];
@@ -16,7 +16,7 @@ export const lerJson = t => JSON.parse(t, (k, v) => (k === '__proto__' || k === 
 const objeto = v => !!v && typeof v === 'object' && !Array.isArray(v);
 /* Cada campo só aceita o tipo de valor que ele guarda: data é data, número é número, código é código.
    Assim ninguém consegue gravar um programa no lugar de uma data para rodar na tela de outra pessoa. */
-const DATAS = new Set(['ultima', 'base', 'prazo', 'criada', 'concl', 'emissao', 'validade', 'ini', 'fim', 'data', 'hora', 'dt', 'venc', 'contrato', 'lastBk']);
+const DATAS = new Set(['ultima', 'base', 'prazo', 'criada', 'concl', 'emissao', 'validade', 'ini', 'fim', 'data', 'hora', 'dt', 'venc', 'contrato', 'lastBk', 'fch']);
 const NUMEROS = new Set(['freq', 'dias', 'qtd', 'custo', 'seq', 'valor', 'pav', 'andares', 'subsolos', 'ano']);
 const CODIGOS = new Set(['id', 'cid', 'bid', 'sis', 'tw', 'uid', 'os', 'chamado', 'plano', 'tk', 'cat']);
 const IMAGENS = new Set(['fotos', 'anexos', 'img', 'logo']);
@@ -38,6 +38,18 @@ function limpar(v, k = '', nivel = 0) {
   return r;
 }
 
+/* Dia em que cada registro da rotina ficou pronto, marcado pelo servidor ("fch"). É ele que define o mês do relatório e a contagem dos 12 meses.
+   Quem mexe em um registro pronto faz ele valer de novo a partir de hoje: a mudança entra no próximo relatório antes de ser apagada. */
+export const terminou = (k, x) => k === 'os' ? x.status === 'Concluída' : k === 'chamados' ? ['Encerrado', 'Convertido em OS'].includes(x.status) : k === 'pend' ? x.st !== 'aberta' : true;
+export const feitoEm = (k, x) => x.fch || (k === 'os' ? x.concl || x.criada : x.data) || '';
+const semMarca = x => { const { fch, ...r } = x; return JSON.stringify(r); };
+function carimbar(d, antes, dia = hoje()) {
+  const marca = (k, x, a) => { delete x.fch; if (!terminou(k, x)) return; if (!a || !terminou(k, a) || semMarca(a) !== semMarca(x)) x.fch = dia; else if (a.fch) x.fch = a.fch; };
+  for (const k of ['os', 'chamados', 'rondas', 'pend']) { const v = new Map((antes[k] ?? []).map(x => [x.id, x])); for (const x of d[k] ?? []) marca(k, x, v.get(x.id)); }
+  for (const [i, x] of Object.entries(d.vi ?? {})) if (objeto(x)) marca('vi', x, antes.vi?.[i]);
+  return d;
+}
+
 /* Prédio novo: só as partes conhecidas entram. */
 export function dadosIniciais(d) {
   if (!objeto(d)) throw new Recusa('Cadastro do prédio incompleto.');
@@ -47,7 +59,7 @@ export function dadosIniciais(d) {
   for (const k of MAPAS) if (objeto(d[k])) r[k] = d[k];
   for (const k of VALORES) if (d[k] !== undefined) r[k] = d[k];
   r.check = Array.isArray(r.check) ? r.check : []; r.extra = Array.isArray(r.extra) ? r.extra : []; r.seq = Number(r.seq) || 1;
-  return r;
+  return carimbar(r, {});
 }
 
 function juntar(atual, m, perfil) {
@@ -87,7 +99,7 @@ export async function gravarAlteracoes(u, predioId, m) {
   const limpo = limpar(m);
   return transacao(async c => {
     const p = await uma('SELECT * FROM predios WHERE id = ? FOR UPDATE', [predioId], c);
-    const dados = juntar(lerJson(p.dados), limpo, u.perfil), nome = txt(dados.nome) || p.nome;
+    const dados = carimbar(juntar(lerJson(p.dados), limpo, u.perfil), lerJson(p.dados)), nome = txt(dados.nome) || p.nome;
     dados.nome = nome;
     const texto = JSON.stringify(dados);
     if (texto.length > 14e6) throw new Recusa('Este prédio chegou ao limite de registros. Fale com a equipe.', 413);
@@ -118,7 +130,7 @@ export async function gravarTorres(predioId, torres, c) {
 export async function montarPredio(p, { pessoas = [], situacao = 'Ativa' } = {}) {
   const tw = (await linhas('SELECT * FROM torres WHERE predio_id = ? ORDER BY ordem', [p.id])).map(t => ({ id: t.id, nome: t.nome, unid: t.unidades, pav: t.pavimentos }));
   return { ...lerJson(p.dados), id: p.id, cid: p.cliente_id, nome: p.nome, codigo: p.codigo, _v: p.versao, tw, torres: tw.length, aptos: tw.reduce((a, t) => a + t.unid, 0),
-    criado: p.criado_em.slice(0, 10), lib: p.liberado_em?.slice(0, 10) ?? '', ass: { plano: 'Por torre', valor: '', venc: '', st: p.liberado_em ? situacao : 'Aguardando liberação' }, pessoas };
+    criado: p.criado_em.slice(0, 10), lib: p.liberado_em?.slice(0, 10) ?? '', relf: p.relatorio_falha ?? '', ass: { plano: 'Por torre', valor: '', venc: '', st: p.liberado_em ? situacao : 'Aguardando liberação' }, pessoas };
 }
 
 /* O zelador recebe o que usa no dia a dia. Contratos, laudos, reformas, fornecedores e custos de terceiros não saem do servidor para ele. */

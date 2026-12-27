@@ -359,6 +359,47 @@ try {
     smtp.close();
   });
 
+  await teste('extra. relatórios: mensal com fotos, anual em janeiro e limpeza dos 12 meses só depois do envio', async () => {
+    const cartas = []; let recusar = false;
+    const smtp = net.createServer(s => { let dados = false, buf = '', m = null; s.on('error', () => {}); s.write('220 teste\r\n');
+      s.on('data', d => { buf += d; for (let i; (i = buf.indexOf('\r\n')) >= 0;) { const l = buf.slice(0, i); buf = buf.slice(i + 2);
+        if (dados) { if (l === '.') { dados = false; cartas.push(m); s.write('250 ok\r\n'); } else m.corpo.push(l); continue; }
+        if (/^RCPT/i.test(l)) { if (recusar) { s.write('550 nao\r\n'); continue; } m = { para: /<(.*)>/.exec(l)[1], corpo: [] }; }
+        if (/^DATA/i.test(l)) { dados = true; s.write('354 ok\r\n'); } else s.write(/^QUIT/i.test(l) ? '221 ok\r\n' : '250 ok\r\n'); } }); });
+    await new Promise(r => smtp.listen(2598, '127.0.0.1', r));
+    // a rotina roda com o relógio adiantado: dia é a data em que ela acredita estar
+    const rotina = (dia, comEmail = true) => new Promise((r, x) => { const p = spawn(process.execPath, ['--input-type=module', '-e', `const n=Date.now,dif=Date.parse('${dia}T15:00:00Z')-n();Date.now=()=>n()+dif;const {rotinaDeRelatorios}=await import('./servidor/relatorios.mjs');const {pool}=await import('./servidor/banco.mjs');await rotinaDeRelatorios();await pool.end();process.exit(0)`],
+      { cwd: raiz, env: { PATH: process.env.PATH, ...ENV_SITE('central'), ...(comEmail ? { EMAIL_HOST: '127.0.0.1', EMAIL_PORTA: '2598', EMAIL_REMETENTE: 'avisos@exemplo.com' } : {}) } }); p.stderr.on('data', d => { saida += d; }); p.on('exit', c => c ? x(new Error('rotina')) : r()); });
+    const [p, r] = await assinar('relatorio@exemplo.com', { documento: cnpj(80) }); assert.equal(r.st, 200, r.erro);
+    const e = await p.get('/api/estado'), pid = e.predios[0].id, foto = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const F = []; for (let i = 0; i < 4; i++) F.push((await p.post('/api/arquivos', { predio: pid, dados: foto })).url);
+    const gravar = listas => p.post(`/api/predios/${pid}/alteracoes`, { listas: Object.fromEntries(Object.entries(listas).map(([k, ups]) => [k, { ups }])), mapas: { vi: { s1: { est: 'Bom', obs: 'ok', fotos: [F[3]], data: '2026-01-01' } } } });
+    const os = (id, o) => ({ id, num: 'OS-' + id, titulo: 'Serviço ' + id, sis: '', tipo: 'Corretiva', prio: 'Média', resp: 'Zelador', status: 'Concluída', criada: '2026-01-01', concl: '2026-01-01', custo: '10', ...o });
+    assert.equal((await gravar({ rondas: [{ id: 'r1', data: '2026-01-01', turno: 'manha', ini: '07:00:00', hora: '07:20', autor: 'Zé', fch: '1999-01-01', res: [{ it: 'Bomba', ok: false, obs: 'ruído', fotos: [F[0]] }, { it: 'Portão', ok: true }] }],
+      os: [os('a', { rel: { feito: 'x', fotos: [F[1]] } }), os('b', { rel: { art: 'ART 123', fotos: [F[2]] } }), os('c', { status: 'Aberta', concl: '' })],
+      chamados: [{ id: 'c1', data: '2026-01-01', titulo: 'Fechado', status: 'Encerrado' }, { id: 'c2', data: '2026-01-01', titulo: 'Aberto', status: 'Novo' }],
+      docs: [{ id: 'd1', tipo: 'AVCB', emissao: '2020-01-01', validade: '2021-01-01', anexos: [] }] })).st, 200);
+    const ver = async () => { const [[x]] = await db.query('SELECT dados, relatorio_falha AS f FROM predios WHERE id = ?', [pid]); return { ...JSON.parse(x.dados), f: x.f }; }, ids = l => (l ?? []).map(x => x.id).join();
+    const hj = new Date().toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' }), ano = Number(hj.slice(0, 4)), mes = hj.slice(0, 7), d0 = await ver();
+    assert.equal(d0.rondas[0].fch, hj); assert.equal(d0.os[0].fch, hj); assert.equal(d0.os[2].fch, undefined); assert.equal(d0.chamados[1].fch, undefined); // quem marca o dia é o servidor
+    const mais = n => { const [a, m] = mes.split('-').map(Number), t = a * 12 + m - 1 + n; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; }, minhas = () => cartas.filter(c => c.para === 'relatorio@exemplo.com'), assunto = c => c.corpo.join('\n');
+    const n0 = async () => (await db.query('SELECT COUNT(*) AS n FROM arquivos WHERE predio_id = ?', [pid]))[0][0].n;
+    // no próprio mês não sai nada; sem e-mail, também não, e nada é apagado
+    await rotina(hj); assert.equal(minhas().length, 0); await rotina(mais(20) + '-05', false); assert.equal((await ver()).rondas.length, 1);
+    // recusado: marca a falha e guarda tudo
+    recusar = true; await rotina(mais(1) + '-02'); recusar = false; assert.ok((await ver()).f); assert.equal((await dona.get('/api/estado')).predios.find(x => x.id === pid).relf, (await ver()).f);
+    // no mês seguinte, um relatório só, com o PDF em anexo
+    await rotina(mais(1) + '-02'); await rotina(mais(1) + '-02'); const virou = mes.slice(5) === '12'; assert.equal(minhas().length, virou ? 2 : 1); assert.match(assunto(minhas()[0]), /application\/pdf/); assert.equal((await ver()).f, null);
+    // 12 meses completos ainda guardados; no mês seguinte a rotina sai e o resto fica
+    await rotina(mais(12) + '-28'); assert.equal((await ver()).rondas.length, 1); await rotina(mais(13) + '-02'); const d = await ver();
+    assert.equal(ids(d.rondas), ''); assert.equal(ids(d.os), 'b,c'); assert.equal(ids(d.chamados), 'c2'); assert.equal(ids(d.docs), 'd1'); assert.deepEqual(d.vi.s1.fotos, []); assert.equal(d.vi.s1.est, 'Bom');
+    assert.equal(await n0(), 1); assert.equal((await fetch(`${SITE}/${F[2]}`)).status, 401); assert.equal((await p.get('/' + F[2])).st, 200); assert.equal((await p.get('/' + F[0])).st, 404);
+    const anuais = minhas().filter(c => /anual/i.test(assunto(c)) || /Relatorio \d{4} /.test(assunto(c))); assert.equal(anuais.length, new Set([ano, ...(Number(mais(13).slice(0, 4)) - 1 > ano ? [ano + 1] : [])]).size);
+    // baixar pela tela: só quem é da administração do prédio, só períodos válidos
+    assert.equal((await p.get(`/api/predios/${pid}/relatorio/${mes}`)).st, 200); assert.equal((await p.get(`/api/predios/${pid}/relatorio/2026-13`)).st, 400); assert.notEqual((await ana.get(`/api/predios/${pid}/relatorio/${mes}`)).st, 200);
+    smtp.close();
+  });
+
   await teste('11. com a central desligada o site segue no ar e a compra pede para tentar de novo', async () => {
     await desligar(central); assert.equal((await fetch(SITE + '/')).status, 200); assert.equal(await tem(ana), true);
     const corpo = cadastro('fora@exemplo.com', { documento: cnpj(20) }), p = new Pessoa(), r = await p.post('/api/assinar', corpo);

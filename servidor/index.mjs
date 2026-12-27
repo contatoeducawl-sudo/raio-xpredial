@@ -10,6 +10,7 @@ import { abrirSessao, celular, codigoPredio, conferirSenha, documentoOk, emailOk
 import { codigosReserva, conferirSegundaEtapa, novoSegredo, passoDoCodigo, SEM_DUAS_ETAPAS } from './duas-etapas.mjs';
 import * as cobranca from './cobranca.mjs';
 import { diaDaExclusao, rotinaDeEncerramento } from './encerramento.mjs';
+import { arquivoDe, gerar, rotinaDeRelatorios } from './relatorios.mjs';
 import { avisar, ligado as emailLigado } from './correio.mjs';
 import { DESCONTO_DEMAIS, DIAS_TESTE, FAIXAS, montarCarrinho } from './produtos.mjs';
 import { dadosIniciais, gravarAlteracoes, gravarTorres, lerJson, lerTorres, montarPredio, paraZelador, retratoPublico } from './predios.mjs';
@@ -348,6 +349,16 @@ rota('GET', '/api/predios/:id', async ({ u, q, url }) => {
   if (url.searchParams.has('copia')) { if (u.perfil !== 'admin') await exigirResponsavel(u); } else await exigirAcesso(u);
   return predioParaTela(u, p);
 });
+/* O mesmo relatório que vai por e-mail, para baixar de novo enquanto os registros estão guardados. */
+rota('GET', '/api/predios/:id/relatorio/:periodo', async ({ u, q, url, req, res }) => {
+  const p = await predioDe(u, q.id);
+  if (u.perfil === 'zelador') throw new Recusa('Os relatórios são da administração.', 403);
+  if (u.perfil !== 'admin' && !await cobranca.temAcesso(u.cliente_id)) await exigirResponsavel(u);
+  if (!/^\d{4}(-(0[1-9]|1[0-2]))?$/.test(q.periodo) || q.periodo > hoje()) throw new Recusa('Escolha o mês do relatório.');
+  limitar('rel:' + u.id, 30, 10);
+  const { pdfs } = await gerar(p, q.periodo), n = Math.min(pdfs.length, Math.max(1, Math.trunc(Number(url.searchParams.get('parte'))) || 1));
+  enviar(req, res, 200, pdfs[n - 1], 'application/pdf', { 'Cache-Control': 'private, no-store', 'X-Partes': String(pdfs.length), 'Content-Disposition': `attachment; filename="${arquivoDe(p, q.periodo, n - 1, pdfs.length)}"` });
+});
 rota('GET', '/api/meus-predios', async ({ u }) => { await exigirResponsavel(u); return (await prediosDe(u)).map(p => p.id); });
 rota('POST', '/api/predios', async ({ u, b }) => {
   const adm = u.perfil === 'admin';
@@ -603,7 +614,7 @@ conferirConfig();
 await criarTabelas(); await prepararPasta(); await primeiroAdministrador(); await redefinirAdministrador(); await prepararPagina();
 servidor.listen(config.porta, () => console.log(`Raio-X Predial no ar na porta ${config.porta}. Cobrança: ${cobranca.aberta() ? 'central' : 'fechada'}.`));
 if (cobranca.central) cobranca.enviarProdutos().then(r => console.log('Produtos enviados à central:', r.ativos), e => console.error('Produtos não enviados:', e.message));
-const diaria = () => cobranca.conferenciaDiaria().then(cobranca.acertarCortesias).catch(e => console.error('conferência diária', e.message)).then(rotinaDeEncerramento).catch(e => console.error('fim de contrato', e.message));
+const diaria = () => cobranca.conferenciaDiaria().then(cobranca.acertarCortesias).catch(e => console.error('conferência diária', e.message)).then(rotinaDeEncerramento).catch(e => console.error('fim de contrato', e.message)).then(rotinaDeRelatorios).catch(e => console.error('relatórios', e.message));
 /* O endereço de quem entrou fica 6 meses (Marco Civil da Internet, art. 15) e depois é apagado. */
 const limpeza = () => Promise.all([pool.query('UPDATE registros SET ip = NULL WHERE ip IS NOT NULL AND em < ?', [agora(-183 * 864e5)]), pool.query('DELETE FROM sessoes WHERE expira_em < ?', [agora()])]).catch(e => console.error('limpeza', e.message));
 setInterval(limpeza, 6 * 36e5).unref(); setTimeout(limpeza, 20e3).unref();
