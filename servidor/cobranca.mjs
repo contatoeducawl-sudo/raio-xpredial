@@ -118,6 +118,16 @@ export async function receberAviso(corpo, cabecalhos) {
   } catch (e) { console.error('aviso da central', e.message); return 500; }
 }
 
+/* Comprar, mudar e excluir passam por esta trava: um espera o outro terminar. */
+async function travarCliente(clienteId, c) {
+  if ((await uma('SELECT excluido_em FROM clientes WHERE id = ? FOR UPDATE', [clienteId], c))?.excluido_em) throw new Recusa('Os dados deste contrato já foram excluídos. Faça um novo cadastro para assinar.', 410);
+}
+/* Dentro da transação que apaga: trava o cliente e confirma que não há pedido em andamento, acesso ou isenção. */
+export async function semContrato(clienteId, c) {
+  await travarCliente(clienteId, c);
+  return !await emAndamento(clienteId, c) && !await acessoPago(clienteId, c) && !await isento(clienteId, c);
+}
+
 /* ---------- comprar ---------- */
 export async function comprar({ usuario, cliente, documento, forma, chave: tentativa }) {
   if (!aberta()) throw new Recusa(FECHADA, 403, { fechada: true });
@@ -134,7 +144,7 @@ export async function comprar({ usuario, cliente, documento, forma, chave: tenta
       if (v) await gravarResposta(cliente.id, v);
     }
     const p = await transacao(async c => {
-      await c.query('SELECT id FROM clientes WHERE id = ? FOR UPDATE', [cliente.id]);
+      await travarCliente(cliente.id, c);
       const ja = await emAndamento(cliente.id, c);
       if (ja?.codigo) return ja;
       if (await isento(cliente.id, c)) throw new Recusa('Esta conta está isenta: não há nada a pagar.', 409);
@@ -178,7 +188,7 @@ async function mudarCobranca(clienteId, mudar, { manterIsencao = false, encerrar
   return umPedidoPorVez(clienteId, async () => {
     let nova = null;
     const r = await transacao(async c => {
-      await c.query('SELECT id FROM clientes WHERE id = ? FOR UPDATE', [clienteId]);
+      await travarCliente(clienteId, c);
       const dependia = manterIsencao && !await acessoPago(clienteId, c) && await isento(clienteId, c);
       const r = await mudar(c);
       const p = await emAndamento(clienteId, c), livre = await isento(clienteId, c);

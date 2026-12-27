@@ -42,9 +42,9 @@ async function avisarFim(cli) {
 
 /* Ficam o nome do cliente, o contrato aceito, os pedidos e as notas, que a lei manda guardar. O resto sai. */
 async function excluir(cli) {
-  const ids = (await linhas('SELECT id FROM predios WHERE cliente_id = ?', [cli.id])).map(p => p.id);
-  await apagarArquivos(cli.id);
-  await transacao(async c => {
+  const foi = await transacao(async c => {
+    if (!await cobranca.semContrato(cli.id, c)) return false;
+    const ids = (await linhas('SELECT id FROM predios WHERE cliente_id = ?', [cli.id], c)).map(p => p.id);
     await c.query('DELETE s FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id WHERE u.cliente_id = ?', [cli.id]);
     await c.query('DELETE FROM usuarios WHERE cliente_id = ?', [cli.id]);
     await c.query('DELETE FROM registros WHERE cliente_id = ?', [cli.id]);
@@ -52,7 +52,10 @@ async function excluir(cli) {
     await c.query('DELETE FROM predios WHERE cliente_id = ?', [cli.id]);
     await c.query("UPDATE clientes SET tel = '', logo = NULL, divulgar = 0, nome_site = '', excluido_em = ?, removido_em = ? WHERE id = ?", [agora(), agora(), cli.id]);
     await registrar({ nome: 'Sistema' }, `Dados excluídos ${DIAS_GUARDA} dias após o fim do contrato: ${cli.nome}`, null, c);
+    return true;
   });
+  /* As fotos só saem do disco com a exclusão já gravada. Se falhar, a próxima volta termina. */
+  if (foi) await apagarArquivos(cli.id);
 }
 
 async function avisarAtrasos() {
@@ -72,6 +75,7 @@ export async function rotinaDeEncerramento() {
   if (rodando) return; rodando = true;
   try {
     await avisarAtrasos().catch(e => console.error('avisos de atraso', e.message));
+    for (const { id } of await linhas('SELECT DISTINCT c.id FROM clientes c JOIN arquivos a ON a.cliente_id = c.id WHERE c.excluido_em IS NOT NULL')) await apagarArquivos(id).catch(e => console.error('fim de contrato: arquivos', id, e.message));
     for (const { id } of await linhas('SELECT id FROM clientes WHERE removido_em IS NULL')) {
       try {
         const cli = await marcarFim(await uma('SELECT * FROM clientes WHERE id = ?', [id]));

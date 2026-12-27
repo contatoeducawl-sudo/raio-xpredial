@@ -322,6 +322,16 @@ try {
     assert.equal(await conta('predios', qid), 1); assert.equal((await cli(qid)).fim_em, null); assert.equal(await conta('predios', vid), vizinho); assert.equal(await tem(v), true);
     for (const x of ['predios', 'usuarios', 'arquivos', 'registros']) assert.equal(await conta(x, cid), 0, x); assert.ok(!existsSync(disco));
     const c = await cli(cid); assert.ok(c.excluido_em && c.aceite && !c.tel); assert.equal(await conta('pedidos', cid), 1); assert.equal((await p.get('/api/assinatura')).st, 401);
+    // compra e exclusão ao mesmo tempo: quem chega depois espera e respeita quem chegou antes
+    const vencido = async (mail, i) => { const [x, rx] = await assinar(mail, { documento: cnpj(i) }), id = (await x.get('/api/estado')).sess.cid; await x.post(`/api/assinatura/${rx.assinatura.referencia}/cancelar`); await rotina(); await db.query('UPDATE clientes SET fim_em = CURDATE() - INTERVAL 200 DAY WHERE id = ?', [id]); await rotina(); return [x, id, rx.assinatura.referencia]; };
+    const [, id1, ref1] = await vencido('corrida1@exemplo.com', 64), [x2, id2] = await vencido('corrida2@exemplo.com', 65);
+    for (const id of [id1, id2]) await db.query('UPDATE emails SET enviado_em = NOW() - INTERVAL 11 DAY WHERE cliente_id = ?', [id]);
+    await db.query('BEGIN'); await db.query('SELECT id FROM clientes WHERE id = ? FOR UPDATE', [id1]); let parou = false; const vai = rotina().then(() => { parou = true; }); await espera(1500); assert.equal(parou, false, 'a exclusão tinha de esperar');
+    await db.query("INSERT INTO pedidos (referencia, cliente_id, usuario_id, chave, itens, valor, forma, doc_resumo, criado_em) SELECT 'RXP-CORRIDA', cliente_id, usuario_id, 'corrida', itens, valor, forma, doc_resumo, NOW() FROM pedidos WHERE referencia = ?", [ref1]); await db.query('COMMIT'); await vai;
+    assert.equal(await conta('predios', id1), 1); assert.equal((await cli(id1)).excluido_em, null); assert.equal(await conta('predios', id2), 0); await db.query("DELETE FROM pedidos WHERE referencia = 'RXP-CORRIDA'");
+    const [x3, id3] = await vencido('corrida3@exemplo.com', 66), n3 = await conta('pedidos', id3); await db.query('BEGIN'); await db.query('UPDATE clientes SET excluido_em = NOW() WHERE id = ?', [id3]);
+    const tarde = x3.post('/api/assinatura/comprar', { chave: randomBytes(20).toString('hex'), documento: cnpj(66), forma: 'PIX' }); await espera(700); await db.query('COMMIT'); assert.equal((await tarde).st, 410); assert.equal(await conta('pedidos', id3), n3);
+    assert.equal((await x2.get('/api/assinatura')).st, 401);
     // atraso: um aviso por etapa, com as datas certas
     const [, ra] = await assinar('devendo@exemplo.com', { documento: cnpj(63) }), n0 = cartas.length, dia = n => new Date(Date.now() - n * 864e5).toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' });
     for (const d of [2, 11, 12, 26]) { await db.query('UPDATE pedidos SET atraso_desde = ? WHERE referencia = ?', [dia(d), ra.assinatura.referencia]); await rotina(); await rotina(); }
