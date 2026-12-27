@@ -11,6 +11,8 @@ export const novoId = () => randomBytes(12).toString('hex');
 export const codigoPredio = () => Array.from({ length: 8 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[randomInt(31)]).join('');
 export const txt = (v, n = 200) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
 export const digitos = v => String(v ?? '').replace(/\D/g, '');
+/* Celular com DDD, sem o 55. Sem ele, uma compra paga em boleto não pode ser devolvida. Devolve '' se não for celular. */
+export const celular = v => /^(?:55)?([1-9]\d9\d{8})$/.exec(digitos(v))?.[1] ?? '';
 export const idOk = v => typeof v === 'string' && /^[\w-]{1,32}$/.test(v);
 
 /* ---------- senhas ---------- */

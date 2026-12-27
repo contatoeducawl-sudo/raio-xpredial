@@ -216,7 +216,8 @@ try {
     const c = await dona.post('/api/admin/clientes', { tipo: 'Administradora', nome: 'Carteira Exemplo', resp: 'Marina', email: 'carteira@exemplo.com', tel: '1133334444', senha: 'Carteira123' }); assert.equal(c.st, 200, c.erro);
     for (const i of [1, 2]) assert.equal((await dona.post('/api/predios', { cliente: c.id, predio: predio('Prédio ' + i), torres: [torre(90)] })).st, 200);
     const m = new Pessoa(); assert.equal((await m.post('/api/entrar', { perfil: 'adm', email: 'carteira@exemplo.com', senha: 'Carteira123' })).st, 200); assert.equal(await tem(m), false);
-    const a = await m.post('/api/assinatura/comprar', { chave: randomBytes(20).toString('hex'), documento: CPF2, forma: 'BOLETO', aceite: { nome: 'Marina Lima', cpf: CPF, cargo: 'Sócia', ok: true } }); assert.equal(a.st, 200, a.erro); assert.equal(a.valor, 179.82);
+    const semCel = await m.post('/api/assinatura/comprar', { chave: randomBytes(20).toString('hex'), documento: CPF2, forma: 'BOLETO', aceite: { nome: 'Marina Lima', cpf: CPF, cargo: 'Sócia', ok: true } }); assert.equal(semCel.st, 400); assert.match(semCel.erro, /celular com DDD/);
+    const a = await m.post('/api/assinatura/comprar', { tel: '(11) 98888-7777', chave: randomBytes(20).toString('hex'), documento: CPF2, forma: 'BOLETO', aceite: { nome: 'Marina Lima', cpf: CPF, cargo: 'Sócia', ok: true } }); assert.equal(a.st, 200, a.erro); assert.equal(a.valor, 179.82);
     const novo = await m.post('/api/predios', { predio: predio('Prédio 3'), torres: [torre(150)] }); assert.equal(novo.st, 200, novo.erro); assert.equal((await m.get('/api/assinatura')).atual.valor, 179.82);
     assert.equal((await m.post(`/api/predios/${novo.id}/liberar`)).st, 403); assert.equal((await dona.post(`/api/predios/${novo.id}/liberar`)).st, 200);
     assert.equal((await m.get('/api/assinatura')).atual.valor, 309.74);

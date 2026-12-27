@@ -2,7 +2,7 @@
 import { CentralWL, ErroCentral } from './central-wl.mjs';
 import { config } from './config.mjs';
 import { agora, hoje, linhas, pool, transacao, uma } from './banco.mjs';
-import { documentoOk, digitos, novoId, Recusa, resumoDocumento } from './seguranca.mjs';
+import { documentoOk, celular, digitos, novoId, Recusa, resumoDocumento } from './seguranca.mjs';
 import { listaDeProdutos, montarCarrinho } from './produtos.mjs';
 
 const { url, chave, segredo } = config.central;
@@ -154,7 +154,7 @@ export async function comprar({ usuario, cliente, documento, forma, chave: tenta
       v = await pedir(c => c.vender({
         referencia: p.referencia, itens: JSON.parse(p.itens), desconto: Number(p.desconto), forma: p.forma, parcelas: 1, retorno: config.site + '/obrigado',
         ...(p.sem_teste ? { sem_teste: true } : {}),
-        cliente: { nome: cliente.nome, documento: digitos(documento), email: cliente.email, telefone: digitos(cliente.tel) }
+        cliente: { nome: cliente.nome, documento: digitos(documento), email: cliente.email, telefone: celular(cliente.tel) || digitos(cliente.tel) }
       }));
     } catch (e) {
       if (e.extra?.recusada) await pool.query("UPDATE pedidos SET situacao = 'recusada' WHERE referencia = ? AND codigo IS NULL", [p.referencia]);
