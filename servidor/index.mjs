@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import { config, conferirConfig, RAIZ } from './config.mjs';
 import { agora, criarTabelas, hoje, linhas, pool, registrar, transacao, uma } from './banco.mjs';
-import { abrirSessao, codigoPredio, conferirSenha, documentoOk, emailOk, embaralharSenha, exigirSenha, fecharSessao, idOk, ipDe, lerSessao, limitar, minimoDe, novoId, Recusa, senhaAntiga, txt, zerarLimite } from './seguranca.mjs';
+import { abrirSessao, celular, codigoPredio, conferirSenha, documentoOk, emailOk, embaralharSenha, exigirSenha, fecharSessao, idOk, ipDe, lerSessao, limitar, minimoDe, novoId, Recusa, senhaAntiga, txt, zerarLimite } from './seguranca.mjs';
 import { codigosReserva, conferirSegundaEtapa, novoSegredo, passoDoCodigo, SEM_DUAS_ETAPAS } from './duas-etapas.mjs';
 import * as cobranca from './cobranca.mjs';
 import { DESCONTO_DEMAIS, DIAS_TESTE, FAIXAS, montarCarrinho } from './produtos.mjs';
@@ -251,7 +251,7 @@ rota('POST', '/api/assinar', async ({ b, req, res }) => {
   const nome = txt(b.nome), resp = txt(b.resp), email = txt(b.email).toLowerCase(), tel = txt(b.tel, 40), senha = exigirSenha(b.senha);
   if (nome.length < 3) throw new Recusa('Informe o nome do condomínio.');
   if (!emailOk(email)) throw new Recusa('E-mail inválido.');
-  if (tel.replace(/\D/g, '').length < 10) throw new Recusa('Informe o celular com DDD.');
+  if (!celular(tel)) throw new Recusa('Informe o celular com DDD.');
   if (!documentoOk(b.documento)) throw new Recusa('CPF ou CNPJ inválido. Confira os números.', 422);
   const torres = lerTorres(b.torres), cli = { id: novoId(), nome, email, tel, tipo: 'Condomínio direto' };
   const aceite = montarAceite(cli, { ...b.aceite, nome: resp, cargo: 'Síndico' }, req);
@@ -287,6 +287,11 @@ rota('GET', '/api/assinatura', async ({ u }) => assinaturaParaTela(await exigirR
 rota('POST', '/api/assinatura/comprar', async ({ u, b, req }) => {
   const cli = await exigirResponsavel(u);
   if (!cobranca.aberta()) throw new Recusa(cobranca.FECHADA, 403, { fechada: true });
+  if (!celular(cli.tel)) {
+    const tel = txt(b.tel, 40);
+    if (!celular(tel)) throw new Recusa('Informe o celular com DDD de quem paga.', 400, { celular: true });
+    await pool.query('UPDATE clientes SET tel = ? WHERE id = ?', [tel, cli.id]); cli.tel = tel;
+  }
   if (!cli.aceite) await pool.query('UPDATE clientes SET aceite = ? WHERE id = ?', [montarAceite(cli, b.aceite, req), cli.id]);
   const p = await cobranca.comprar({ usuario: u, cliente: cli, documento: b.documento, forma: b.forma, chave: b.chave });
   await registrar(u, 'Assinou a plataforma');
