@@ -10,7 +10,7 @@ import { abrirSessao, celular, codigoPredio, conferirSenha, documentoOk, emailOk
 import { codigosReserva, conferirSegundaEtapa, novoSegredo, passoDoCodigo, SEM_DUAS_ETAPAS } from './duas-etapas.mjs';
 import * as cobranca from './cobranca.mjs';
 import { diaDaExclusao, rotinaDeEncerramento } from './encerramento.mjs';
-import { ligado as emailLigado } from './correio.mjs';
+import { avisar, ligado as emailLigado } from './correio.mjs';
 import { DESCONTO_DEMAIS, DIAS_TESTE, FAIXAS, montarCarrinho } from './produtos.mjs';
 import { dadosIniciais, gravarAlteracoes, gravarTorres, lerJson, lerTorres, montarPredio, paraZelador, retratoPublico } from './predios.mjs';
 import { guardarArquivo, lerArquivo, prepararPasta } from './arquivos.mjs';
@@ -38,12 +38,14 @@ async function lerCorpo(req, max) {
 }
 
 /* ---------- site ---------- */
-let pagina = '', termos = '';
+let pagina = '', termos = '', contrato = '';
 async function prepararPagina() {
   const t = await readFile(path.join(RAIZ, 'index.html'), 'utf8');
   const i = t.indexOf("termos:['"), f = t.indexOf('`]', i);
   if (i < 0 || f < 0) throw new Error('Termos de uso não encontrados no index.html');
   termos = t.slice(i, f).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  contrato = /const CONTRATO=`([^`]+)`/.exec(t)?.[1].replace(/\r\n?/g, '\n') ?? '';
+  if (contrato.length < 5000) throw new Error('Contrato de adesão não encontrado no index.html');
   const cfg = { cobranca: cobranca.aberta() ? 'central' : 'fechada', dias_teste: DIAS_TESTE, faixas: FAIXAS.map(x => [Number.isFinite(x.ate) ? x.ate : 1e9, x.valor, x.rotulo]), desconto: DESCONTO_DEMAIS };
   CSP = montarCSP([...t.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => createHash('sha256').update(m[1].replace(/\r\n?/g, '\n')).digest('base64')));
   pagina = t.replace('<head>', `<head>\n<meta name="rx-servidor" content="${JSON.stringify(cfg).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">`);
@@ -158,10 +160,23 @@ function montarAceite(cli, a, req) {
   const nome = txt(a?.nome), cpf = String(a?.cpf ?? '').replace(/\D/g, '');
   if (nome.split(' ').length < 2) throw new Recusa('Informe o nome completo de quem aceita o contrato.');
   if (cpf.length !== 11 || !documentoOk(cpf)) throw new Recusa('CPF de quem aceita o contrato inválido.', 422);
-  if (a.ok !== true) throw new Recusa('É preciso ler e aceitar os Termos de uso.');
+  if (a.ok !== true) throw new Recusa('É preciso ler e aceitar o contrato de adesão.');
+  const dia = Number(a.dia), end = txt(a.end);
+  if (!Number.isInteger(dia) || dia < 1 || dia > 28) throw new Recusa('Escolha o dia de vencimento, de 1 a 28.');
+  if (end.length < 5) throw new Recusa('Informe o endereço do contratante.');
   const em = new Date().toISOString(), masc = `***.***.***-${cpf.slice(-2)}`;
-  return JSON.stringify({ nome, cpf: masc, cargo: txt(a.cargo, 80), email: cli.email, prazo: 1, ini: hoje(), fim: hoje(30), data: em, ver: '1.1', ua: txt(req.headers['user-agent'], 200),
-    hash: createHash('sha256').update([termos, cli.id, nome, masc, em].join('|')).digest('hex') });
+  return JSON.stringify({ nome, cpf: masc, cargo: txt(a.cargo, 80), email: cli.email, prazo: 1, ini: hoje(), fim: hoje(30), data: em, ver: '2.0', ua: txt(req.headers['user-agent'], 200),
+    hash: createHash('sha256').update([contrato, termos, cli.id, nome, masc, em, dia, end].join('|')).digest('hex'), dia, end });
+}
+/* Depois da compra: completa o quadro-resumo com o que foi contratado e manda a cópia por e-mail. Vale o que estava combinado na hora do aceite, uma vez só. */
+async function fecharContrato(clienteId, p, documento) {
+  const cli = await clienteDe(clienteId), a = cli?.aceite && JSON.parse(cli.aceite);
+  if (!a || a.q || !p.codigo) return;
+  a.q = { end: a.end, tel: cli.tel, dia: a.dia, torres: (await cobranca.torresCobradas(clienteId)).map(t => ({ predio: t.predio, nome: t.nome, unid: t.unidades })), valor: Number(p.valor), forma: p.forma, venc: p.vencimento, teste: p.teste_ate };
+  await pool.query('UPDATE clientes SET aceite = ? WHERE id = ?', [JSON.stringify(a), clienteId]);
+  const br = d => d ? d.split('-').reverse().join('/') : '—', reais = Number(p.valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const quadro = [['Contratante', cli.nome], ['CNPJ ou CPF', String(documento)], ['Endereço', a.end], ['Representante', `${a.nome}${a.cargo ? ', ' + a.cargo : ''}, CPF ${a.cpf}`], ['Torres', a.q.torres.map(t => `${t.predio}, ${t.nome}: ${t.unid} unidades`).join('; ')], ['Mensalidade', reais], ['Primeiro vencimento', br(p.vencimento)], ['Dia de vencimento', `dia ${a.dia}`], ['Data do aceite', new Date(a.data).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })], ['Código de verificação', a.hash]].map(l => l.join(': ')).join('\n');
+  avisar(clienteId, 'contrato:' + a.hash.slice(0, 40), cli.email, 'Seu contrato com o Raio-X Predial', `Olá, ${a.nome}.\n\nEsta é a cópia do contrato que você aceitou. O PDF em papel timbrado pode ser baixado em "Minha assinatura".\n\nQUADRO-RESUMO\nContratada: WL Educação, Tecnologia e Inovação Ltda, CNPJ 70.294.051/0001-59, Rua Bolívia, 88, Jardim América, Tupã/SP, CEP 17605-310\n${quadro}\n\n${contrato.replace(/\*\*/g, '').replace(/^# (.+)$/gm, (_, t) => '\n' + t.toUpperCase()).replace(/^\| /gm, '  ')}`).catch(e => console.error('cópia do contrato', e.message));
 }
 
 /* ---------- rotas ---------- */
@@ -282,7 +297,7 @@ rota('POST', '/api/assinar', async ({ b, req, res }) => {
   zerarLimite(`login:${email}:${ipDe(req)}`);
   try {
     const p = await cobranca.comprar({ usuario: u, cliente, documento: b.documento, forma: b.forma, chave: b.chave });
-    await registrar(u, 'Nova assinatura pelo site');
+    await registrar(u, 'Nova assinatura pelo site'); await fecharContrato(cliente.id, p, b.documento);
     return { conta: true, assinatura: cobranca.retratoPedido(p) };
   } catch (e) { if (e instanceof Recusa) e.extra = { ...e.extra, conta: true }; throw e; }
 }, { publico: true, max: 3e6 });
@@ -299,7 +314,7 @@ rota('POST', '/api/assinatura/comprar', async ({ u, b, req }) => {
   }
   if (!cli.aceite) await pool.query('UPDATE clientes SET aceite = ? WHERE id = ?', [montarAceite(cli, b.aceite, req), cli.id]);
   const p = await cobranca.comprar({ usuario: u, cliente: cli, documento: b.documento, forma: b.forma, chave: b.chave });
-  await registrar(u, 'Assinou a plataforma');
+  await registrar(u, 'Assinou a plataforma'); await fecharContrato(cli.id, p, b.documento);
   return cobranca.retratoPedido(p);
 });
 rota('POST', '/api/assinatura/conferir', async ({ u }) => {

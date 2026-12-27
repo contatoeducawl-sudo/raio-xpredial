@@ -29,8 +29,8 @@ async function ligar(arquivo, args, env, pronto) {
 const desligar = p => new Promise(r => { if (p.exitCode !== null) return r(); p.on('exit', r); p.kill('SIGTERM'); });
 const ligarCentral = async () => { central = await ligar('testes/central-de-teste.mjs', ['--porta', String(PC), '--aviso', SITE + '/api/avisos-central', '--dominio', 'raio-xpredial.com.br'], {}, 'segredo:'); };
 const pasta = mkdtempSync(path.join(tmpdir(), 'raiox-'));
-const ligarSite = async (cobranca = 'central') => {
-  site = await ligar('servidor/index.mjs', [], ENV_SITE(cobranca), 'no ar na porta');
+const ligarSite = async (cobranca = 'central', mais = {}) => {
+  site = await ligar('servidor/index.mjs', [], { ...ENV_SITE(cobranca), ...mais }, 'no ar na porta');
   await espera(300);
 };
 const ENV_SITE = cobranca => ({ PORT: String(PORTA), SITE_URL: 'https://raio-xpredial.com.br', COBRANCA: cobranca, CENTRAL_URL: CENTRAL, CENTRAL_CHAVE: CHAVE, CENTRAL_SEGREDO: SEGREDO,
@@ -53,7 +53,7 @@ const simular = (acao, codigo) => chamarCentral('POST', '/_teste/' + acao, { cod
 let n = 0;
 const torre = (unid, nome = 'Torre A') => ({ id: 't' + ++n, nome, unid, pav: 10 });
 const predio = nome => ({ nome, sistemas: [{ id: 's1', cat: 'elev', nome: 'Elevadores', tw: '', qtd: 2, local: '' }], plano: [{ id: 'p1', sis: 's1', ativ: 'Verificar', freq: 7, resp: 'Zelador', ultima: '' }], docs: [], check: ['Bombas'], extra: [], seq: 1 });
-const cadastro = (email, extra = {}) => ({ chave: randomBytes(20).toString('hex'), nome: 'Condomínio ' + email.split('@')[0], documento: CNPJ, resp: 'Maria Souza', email, tel: '11999990000', senha: 'Janela48291', forma: 'UNDEFINED', torres: [torre(90)], predio: predio('X'), aceite: { cpf: CPF, ok: true }, ...extra });
+const cadastro = (email, extra = {}) => ({ chave: randomBytes(20).toString('hex'), nome: 'Condomínio ' + email.split('@')[0], documento: CNPJ, resp: 'Maria Souza', email, tel: '11999990000', senha: 'Janela48291', forma: 'UNDEFINED', torres: [torre(90)], predio: predio('X'), aceite: { cpf: CPF, ok: true, dia: 10, end: 'Rua Exemplo, 100, São Paulo/SP' }, ...extra });
 const assinar = async (email, extra) => { const p = new Pessoa(), r = await p.post('/api/assinar', cadastro(email, extra)); return [p, r]; };
 const cnpj = i => { const d = String(20000000 + i).padStart(8, '0') + '0001'; const dv = s => { let p = 2, t = 0; for (let k = s.length - 1; k >= 0; k--) { t += s[k] * p; p = p === 9 ? 2 : p + 1; } return (t * 10) % 11 % 10; }; const a = d + dv(d); return a + dv(a); };
 const nVendas = async () => (await chamarCentral('GET', '/api/v1/vendas')).total;
@@ -222,6 +222,13 @@ try {
     for (const u of ['/servidor/config.mjs', '/package.json', '/.env', '/testes/central-de-teste.mjs', '/img/../package.json', '/node_modules/mysql2/package.json']) assert.equal((await fetch(SITE + u)).status, 404, u);
   });
 
+  await teste('extra. contrato: sem aceite, dia ou endereço não assina; o quadro-resumo guarda o que foi contratado', async () => {
+    const A = cadastro('x@exemplo.com').aceite; for (const m of [{ ok: false }, { dia: 0 }, { dia: 29 }, { dia: 'x' }, { end: '' }]) assert.equal((await assinar('contrato@exemplo.com', { documento: cnpj(70), aceite: { ...A, ...m } }))[1].st, 400, JSON.stringify(m));
+    const [p, r] = await assinar('contrato@exemplo.com', { documento: cnpj(70), torres: [torre(90), torre(150, 'Torre B')] }); assert.equal(r.st, 200, r.erro);
+    const e = await p.get('/api/estado'), a = e.clientes[0].aceite; assert.equal(a.ver, '2.0'); assert.match(a.hash, /^[0-9a-f]{64}$/); assert.equal(a.q.valor, 229.82); assert.equal(a.q.dia, 10); assert.deepEqual(a.q.torres.map(t => t.unid), [90, 150]); assert.ok(a.q.teste && a.q.venc);
+    await p.post(`/api/predios/${e.predios[0].id}/torres`, { torres: [torre(90)] }); assert.equal((await p.get('/api/estado')).clientes[0].aceite.q.torres.length, 2); // mudar depois não altera o contrato aceito
+  });
+
   await teste('extra. aviso perdido: a conferência recupera', async () => {
     const [p, r] = await assinar('perdido@exemplo.com', { documento: cnpj(1) });
     await db.query("UPDATE pedidos SET codigo=NULL, link=NULL WHERE codigo=?", [r.assinatura.codigo]); // como se a resposta tivesse se perdido
@@ -234,8 +241,8 @@ try {
     const c = await dona.post('/api/admin/clientes', { tipo: 'Administradora', nome: 'Carteira Exemplo', resp: 'Marina', email: 'carteira@exemplo.com', tel: '1133334444', senha: 'Carteira123' }); assert.equal(c.st, 200, c.erro);
     for (const i of [1, 2]) assert.equal((await dona.post('/api/predios', { cliente: c.id, predio: predio('Prédio ' + i), torres: [torre(90)] })).st, 200);
     const m = new Pessoa(); assert.equal((await m.post('/api/entrar', { perfil: 'adm', email: 'carteira@exemplo.com', senha: 'Carteira123' })).st, 200); assert.equal(await tem(m), false);
-    const semCel = await m.post('/api/assinatura/comprar', { chave: randomBytes(20).toString('hex'), documento: CPF2, forma: 'BOLETO', aceite: { nome: 'Marina Lima', cpf: CPF, cargo: 'Sócia', ok: true } }); assert.equal(semCel.st, 400); assert.match(semCel.erro, /celular com DDD/);
-    const a = await m.post('/api/assinatura/comprar', { tel: '(11) 98888-7777', chave: randomBytes(20).toString('hex'), documento: CPF2, forma: 'BOLETO', aceite: { nome: 'Marina Lima', cpf: CPF, cargo: 'Sócia', ok: true } }); assert.equal(a.st, 200, a.erro); assert.equal(a.valor, 179.82);
+    const semCel = await m.post('/api/assinatura/comprar', { chave: randomBytes(20).toString('hex'), documento: CPF2, forma: 'BOLETO', aceite: { nome: 'Marina Lima', cpf: CPF, cargo: 'Sócia', ok: true, dia: 5, end: 'Av. Exemplo, 1' } }); assert.equal(semCel.st, 400); assert.match(semCel.erro, /celular com DDD/);
+    const a = await m.post('/api/assinatura/comprar', { tel: '(11) 98888-7777', chave: randomBytes(20).toString('hex'), documento: CPF2, forma: 'BOLETO', aceite: { nome: 'Marina Lima', cpf: CPF, cargo: 'Sócia', ok: true, dia: 5, end: 'Av. Exemplo, 1' } }); assert.equal(a.st, 200, a.erro); assert.equal(a.valor, 179.82);
     const novo = await m.post('/api/predios', { predio: predio('Prédio 3'), torres: [torre(150)] }); assert.equal(novo.st, 200, novo.erro); assert.equal((await m.get('/api/assinatura')).atual.valor, 179.82);
     assert.equal((await m.post(`/api/predios/${novo.id}/liberar`)).st, 403); assert.equal((await dona.post(`/api/predios/${novo.id}/liberar`)).st, 200);
     assert.equal((await m.get('/api/assinatura')).atual.valor, 309.74);
@@ -332,10 +339,23 @@ try {
     const [x3, id3] = await vencido('corrida3@exemplo.com', 66), n3 = await conta('pedidos', id3); await db.query('BEGIN'); await db.query('UPDATE clientes SET excluido_em = NOW() WHERE id = ?', [id3]);
     const tarde = x3.post('/api/assinatura/comprar', { chave: randomBytes(20).toString('hex'), documento: cnpj(66), forma: 'PIX' }); await espera(700); await db.query('COMMIT'); assert.equal((await tarde).st, 410); assert.equal(await conta('pedidos', id3), n3);
     assert.equal((await x2.get('/api/assinatura')).st, 401);
+    // cobrança: 6 e 3 dias antes, no dia, e a cada 3 dias de atraso até o cancelamento
+    const { avisoDaVez } = await import('../servidor/encerramento.mjs'), dias = new Map(); for (let d = -8; d <= 29; d++) { const v = avisoDaVez('2027-01-10', new Date(Date.UTC(2027, 0, 10 + d)).toISOString().slice(0, 10)); if (v && !dias.has(v)) dias.set(v, d); }
+    assert.deepEqual([...dias.values()], [-6, -3, 0, 1, 4, 7, 10, 13, 16, 19, 22, 25, 28]);
+    const [, rv] = await assinar('vencendo@exemplo.com', { documento: cnpj(71) }), nv = cartas.length;
+    for (const d of [3, 0]) { await db.query('UPDATE pedidos SET vencimento = ?, atraso_desde = NULL WHERE referencia = ?', [new Date(Date.now() + d * 864e5).toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' }), rv.assinatura.referencia]); await rotina(); await rotina(); }
+    assert.equal(cartas.slice(nv).filter(c => c.para === 'vencendo@exemplo.com').length, 2);
     // atraso: um aviso por etapa, com as datas certas
     const [, ra] = await assinar('devendo@exemplo.com', { documento: cnpj(63) }), n0 = cartas.length, dia = n => new Date(Date.now() - n * 864e5).toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' });
     for (const d of [2, 11, 12, 26]) { await db.query('UPDATE pedidos SET atraso_desde = ? WHERE referencia = ?', [dia(d), ra.assinatura.referencia]); await rotina(); await rotina(); }
     assert.equal(cartas.slice(n0).filter(c => c.para === 'devendo@exemplo.com').length, 4); // a data do atraso mudou a cada volta: um aviso para cada
+    // com o e-mail ligado, a cópia do contrato aceito chega inteira ao e-mail do cadastro
+    await desligar(site); await ligarSite('central', { EMAIL_HOST: '127.0.0.1', EMAIL_PORTA: '2599', EMAIL_REMETENTE: 'avisos@exemplo.com' });
+    const [, rc] = await assinar('copia@exemplo.com', { documento: cnpj(72) }); assert.equal(rc.st, 200, rc.erro); await espera(800);
+    const copia = cartas.filter(c => c.para === 'copia@exemplo.com'); assert.equal(copia.length, 1);
+    const cab = copia[0].corpo, corpo = /base64/i.test(cab) ? Buffer.from(cab.split('\n\n').slice(1).join(''), 'base64').toString() : Buffer.from(cab.replace(/=\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))), 'latin1').toString();
+    assert.match(corpo, /QUADRO-RESUMO/); assert.match(corpo, /14\.1\. Fica eleito o foro da comarca de São Paulo/); assert.doesNotMatch(corpo, /\*\*[A-Z]/); // sem marcas de negrito (o CPF vai mascarado, com asteriscos)
+    await desligar(site); await ligarSite();
     smtp.close();
   });
 
