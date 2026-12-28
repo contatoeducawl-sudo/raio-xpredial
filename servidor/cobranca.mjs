@@ -129,6 +129,8 @@ export async function semContrato(clienteId, c) {
 }
 
 /* ---------- comprar ---------- */
+/* Dia de vencimento aceito no contrato (item 3.3). A central leva a primeira mensalidade à primeira data com esse dia depois do teste grátis. */
+const diaEscolhido = cliente => { try { const n = JSON.parse(cliente.aceite ?? 'null')?.dia; return Number.isInteger(n) && n >= 1 && n <= 28 ? n : null; } catch { return null; } };
 export async function comprar({ usuario, cliente, documento, forma, chave: tentativa }) {
   if (!aberta()) throw new Recusa(FECHADA, 403, { fechada: true });
   if (!documentoOk(documento)) throw new Recusa('CPF ou CNPJ inválido. Confira os números.', 422);
@@ -170,6 +172,7 @@ export async function comprar({ usuario, cliente, documento, forma, chave: tenta
       v = await pedir(c => c.vender({
         referencia: p.referencia, itens: JSON.parse(p.itens), desconto: Number(p.desconto), forma: p.forma, parcelas: 1, retorno: config.site + '/obrigado',
         ...(p.sem_teste ? { sem_teste: true } : {}),
+        ...(diaEscolhido(cliente) ? { dia_vencimento: diaEscolhido(cliente) } : {}),
         cliente: { nome: cliente.nome, documento: digitos(documento), email: cliente.email, telefone: celular(cliente.tel) || digitos(cliente.tel) }
       }));
     } catch (e) {

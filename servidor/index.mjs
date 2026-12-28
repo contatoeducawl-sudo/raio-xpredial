@@ -313,7 +313,7 @@ rota('POST', '/api/assinatura/comprar', async ({ u, b, req }) => {
     if (!celular(tel)) throw new Recusa('Informe o celular com DDD de quem paga.', 400, { celular: true });
     await pool.query('UPDATE clientes SET tel = ? WHERE id = ?', [tel, cli.id]); cli.tel = tel;
   }
-  if (!cli.aceite) await pool.query('UPDATE clientes SET aceite = ? WHERE id = ?', [montarAceite(cli, b.aceite, req), cli.id]);
+  if (!cli.aceite) { cli.aceite = montarAceite(cli, b.aceite, req); await pool.query('UPDATE clientes SET aceite = ? WHERE id = ?', [cli.aceite, cli.id]); }
   const p = await cobranca.comprar({ usuario: u, cliente: cli, documento: b.documento, forma: b.forma, chave: b.chave });
   await registrar(u, 'Assinou a plataforma'); await fecharContrato(cli.id, p, b.documento);
   return cobranca.retratoPedido(p);
