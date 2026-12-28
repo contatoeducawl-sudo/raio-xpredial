@@ -8,6 +8,13 @@ let carteiro;
 const abrir = async () => carteiro ??= (await import('nodemailer')).default.createTransport({ host: c.host, port: c.porta, secure: c.porta === 465, requireTLS: c.porta === 587,
   auth: c.usuario ? { user: c.usuario, pass: c.senha } : undefined, connectionTimeout: 15e3, greetingTimeout: 15e3, socketTimeout: 30e3 });
 
+/* Ao ligar, entra no servidor de e-mail sem mandar nada, para um erro de senha ou de endereço aparecer logo no registro. */
+export async function conferirCorreio() {
+  if (!ligado()) return console.log('E-mail: desligado (faltam EMAIL_HOST e EMAIL_USUARIO).');
+  try { await (await abrir()).verify(); console.log('E-mail: ligado, entrada aceita pelo servidor de envio.'); }
+  catch (e) { console.error('E-mail: o servidor de envio não aceitou a entrada.', e.code ?? '', e.responseCode ?? ''); }
+}
+
 export const enviadoEm = async (clienteId, chave) => (await uma('SELECT enviado_em FROM emails WHERE cliente_id = ? AND chave = ?', [clienteId, chave]))?.enviado_em ?? null;
 /* Responde true só quando este aviso já foi aceito pelo servidor de e-mail, agora ou antes. */
 export async function avisar(clienteId, chave, para, assunto, texto, anexos = []) {
