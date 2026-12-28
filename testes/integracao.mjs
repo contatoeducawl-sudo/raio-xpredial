@@ -225,7 +225,7 @@ try {
   await teste('extra. contrato: sem aceite, dia ou endereço não assina; o quadro-resumo guarda o que foi contratado', async () => {
     const A = cadastro('x@exemplo.com').aceite; for (const m of [{ ok: false }, { dia: 0 }, { dia: 29 }, { dia: 'x' }, { end: '' }]) assert.equal((await assinar('contrato@exemplo.com', { documento: cnpj(70), aceite: { ...A, ...m } }))[1].st, 400, JSON.stringify(m));
     const [p, r] = await assinar('contrato@exemplo.com', { documento: cnpj(70), torres: [torre(90), torre(150, 'Torre B')] }); assert.equal(r.st, 200, r.erro);
-    const e = await p.get('/api/estado'), a = e.clientes[0].aceite; assert.equal(a.ver, '2.0'); assert.match(a.hash, /^[0-9a-f]{64}$/); assert.equal(a.q.valor, 229.82); assert.equal(a.q.dia, 10); assert.deepEqual(a.q.torres.map(t => t.unid), [90, 150]); assert.ok(a.q.teste && a.q.venc);
+    const e = await p.get('/api/estado'), a = e.clientes[0].aceite; assert.equal(a.ver, '2.1'); assert.match(a.hash, /^[0-9a-f]{64}$/); assert.equal(a.q.valor, 229.82); assert.equal(a.q.dia, 10); assert.deepEqual(a.q.torres.map(t => t.unid), [90, 150]); assert.ok(a.q.teste && a.q.venc);
     await p.post(`/api/predios/${e.predios[0].id}/torres`, { torres: [torre(90)] }); assert.equal((await p.get('/api/estado')).clientes[0].aceite.q.torres.length, 2); // mudar depois não altera o contrato aceito
   });
 
@@ -359,7 +359,7 @@ try {
     smtp.close();
   });
 
-  await teste('extra. relatórios: mensal com fotos, anual em janeiro e limpeza dos 12 meses só depois do envio', async () => {
+  await teste('extra. relatórios: semanal, mensal com fotos, anual em janeiro, lembrete e limpeza dos 12 meses', async () => {
     const cartas = []; let recusar = false;
     const smtp = net.createServer(s => { let dados = false, buf = '', m = null; s.on('error', () => {}); s.write('220 teste\r\n');
       s.on('data', d => { buf += d; for (let i; (i = buf.indexOf('\r\n')) >= 0;) { const l = buf.slice(0, i); buf = buf.slice(i + 2);
@@ -382,7 +382,7 @@ try {
     const ver = async () => { const [[x]] = await db.query('SELECT dados, relatorio_falha AS f FROM predios WHERE id = ?', [pid]); return { ...JSON.parse(x.dados), f: x.f }; }, ids = l => (l ?? []).map(x => x.id).join();
     const hj = new Date().toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' }), ano = Number(hj.slice(0, 4)), mes = hj.slice(0, 7), d0 = await ver();
     assert.equal(d0.rondas[0].fch, hj); assert.equal(d0.os[0].fch, hj); assert.equal(d0.os[2].fch, undefined); assert.equal(d0.chamados[1].fch, undefined); // quem marca o dia é o servidor
-    const mais = n => { const [a, m] = mes.split('-').map(Number), t = a * 12 + m - 1 + n; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; }, minhas = () => cartas.filter(c => c.para === 'relatorio@exemplo.com'), assunto = c => c.corpo.join('\n');
+    const mais = n => { const [a, m] = mes.split('-').map(Number), t = a * 12 + m - 1 + n; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; }, assunto = c => c.corpo.join('\n'), semanal = c => /Relatorio semana /.test(assunto(c)), lembrete = c => /text\/plain/.test(assunto(c)) && !/application\/pdf/.test(assunto(c)), todas = () => cartas.filter(c => c.para === 'relatorio@exemplo.com'), minhas = () => todas().filter(c => !semanal(c) && !lembrete(c));
     const n0 = async () => (await db.query('SELECT COUNT(*) AS n FROM arquivos WHERE predio_id = ?', [pid]))[0][0].n;
     // no próprio mês não sai nada; sem e-mail, também não, e nada é apagado
     await rotina(hj); assert.equal(minhas().length, 0); await rotina(mais(20) + '-05', false); assert.equal((await ver()).rondas.length, 1);
@@ -390,13 +390,18 @@ try {
     recusar = true; await rotina(mais(1) + '-02'); recusar = false; assert.ok((await ver()).f); assert.equal((await dona.get('/api/estado')).predios.find(x => x.id === pid).relf, (await ver()).f);
     // no mês seguinte, um relatório só, com o PDF em anexo
     await rotina(mais(1) + '-02'); await rotina(mais(1) + '-02'); const virou = mes.slice(5) === '12'; assert.equal(minhas().length, virou ? 2 : 1); assert.match(assunto(minhas()[0]), /application\/pdf/); assert.equal((await ver()).f, null);
-    // 12 meses completos ainda guardados; no mês seguinte a rotina sai e o resto fica
-    await rotina(mais(12) + '-28'); assert.equal((await ver()).rondas.length, 1); await rotina(mais(13) + '-02'); const d = await ver();
+    // na segunda seguinte, um relatório da semana, uma vez só
+    const dia = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10), semana = dia(hj, -((new Date(hj + 'T12:00:00Z').getUTCDay() + 6) % 7));
+    const daSemana = () => todas().filter(c => assunto(c).includes(`Relatorio semana ${semana} `)); assert.equal(daSemana().length, 0);
+    await rotina(dia(semana, 7)); await rotina(dia(semana, 8)); assert.equal(daSemana().length, 1); assert.match(assunto(daSemana()[0]), /application\/pdf/);
+    // 12 meses completos ainda guardados; 10 dias antes da virada sai o lembrete, uma vez só, e nada é apagado antes dele completar 10 dias
+    await rotina(mais(12) + '-15'); assert.equal(todas().filter(lembrete).length, 0); await rotina(mais(12) + '-28'); await rotina(mais(12) + '-28'); assert.equal(todas().filter(lembrete).length, 1); assert.equal((await ver()).rondas.length, 1);
+    await rotina(mais(13) + '-02'); assert.equal((await ver()).rondas.length, 1); await rotina(mais(13) + '-12'); assert.equal(todas().filter(lembrete).length, 1); const d = await ver();
     assert.equal(ids(d.rondas), ''); assert.equal(ids(d.os), 'b,c'); assert.equal(ids(d.chamados), 'c2'); assert.equal(ids(d.docs), 'd1'); assert.deepEqual(d.vi.s1.fotos, []); assert.equal(d.vi.s1.est, 'Bom');
     assert.equal(await n0(), 1); assert.equal((await fetch(`${SITE}/${F[2]}`)).status, 401); assert.equal((await p.get('/' + F[2])).st, 200); assert.equal((await p.get('/' + F[0])).st, 404);
     const anuais = minhas().filter(c => /anual/i.test(assunto(c)) || /Relatorio \d{4} /.test(assunto(c))); assert.equal(anuais.length, new Set([ano, ...(Number(mais(13).slice(0, 4)) - 1 > ano ? [ano + 1] : [])]).size);
     // baixar pela tela: só quem é da administração do prédio, só períodos válidos
-    assert.equal((await p.get(`/api/predios/${pid}/relatorio/${mes}`)).st, 200); assert.equal((await p.get(`/api/predios/${pid}/relatorio/2026-13`)).st, 400); assert.notEqual((await ana.get(`/api/predios/${pid}/relatorio/${mes}`)).st, 200);
+    assert.equal((await p.get(`/api/predios/${pid}/relatorio/${mes}`)).st, 200); assert.equal((await p.get(`/api/predios/${pid}/relatorio/2026-13`)).st, 400); assert.equal((await p.get(`/api/predios/${pid}/relatorio/${semana}`)).st, 200); assert.equal((await p.get(`/api/predios/${pid}/relatorio/${dia(semana, -6)}`)).st, 400); assert.notEqual((await ana.get(`/api/predios/${pid}/relatorio/${mes}`)).st, 200);
     smtp.close();
   });
 

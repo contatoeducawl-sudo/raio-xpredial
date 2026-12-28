@@ -10,7 +10,7 @@ import { abrirSessao, celular, codigoPredio, conferirSenha, documentoOk, emailOk
 import { codigosReserva, conferirSegundaEtapa, novoSegredo, passoDoCodigo, SEM_DUAS_ETAPAS } from './duas-etapas.mjs';
 import * as cobranca from './cobranca.mjs';
 import { diaDaExclusao, rotinaDeEncerramento } from './encerramento.mjs';
-import { arquivoDe, gerar, rotinaDeRelatorios } from './relatorios.mjs';
+import { arquivoDe, gerar, rotinaDeRelatorios, segundaDe } from './relatorios.mjs';
 import { avisar, ligado as emailLigado } from './correio.mjs';
 import { DESCONTO_DEMAIS, DIAS_TESTE, FAIXAS, montarCarrinho } from './produtos.mjs';
 import { dadosIniciais, gravarAlteracoes, gravarTorres, lerJson, lerTorres, montarPredio, paraZelador, retratoPublico } from './predios.mjs';
@@ -166,7 +166,7 @@ function montarAceite(cli, a, req) {
   if (!Number.isInteger(dia) || dia < 1 || dia > 28) throw new Recusa('Escolha o dia de vencimento, de 1 a 28.');
   if (end.length < 5) throw new Recusa('Informe o endereço do contratante.');
   const em = new Date().toISOString(), masc = `***.***.***-${cpf.slice(-2)}`;
-  return JSON.stringify({ nome, cpf: masc, cargo: txt(a.cargo, 80), email: cli.email, prazo: 1, ini: hoje(), fim: hoje(30), data: em, ver: '2.0', ua: txt(req.headers['user-agent'], 200),
+  return JSON.stringify({ nome, cpf: masc, cargo: txt(a.cargo, 80), email: cli.email, prazo: 1, ini: hoje(), fim: hoje(30), data: em, ver: '2.1', ua: txt(req.headers['user-agent'], 200),
     hash: createHash('sha256').update([contrato, termos, cli.id, nome, masc, em, dia, end].join('|')).digest('hex'), dia, end });
 }
 /* Depois da compra: completa o quadro-resumo com o que foi contratado e manda a cópia por e-mail. Vale o que estava combinado na hora do aceite, uma vez só. */
@@ -354,7 +354,8 @@ rota('GET', '/api/predios/:id/relatorio/:periodo', async ({ u, q, url, req, res 
   const p = await predioDe(u, q.id);
   if (u.perfil === 'zelador') throw new Recusa('Os relatórios são da administração.', 403);
   if (u.perfil !== 'admin' && !await cobranca.temAcesso(u.cliente_id)) await exigirResponsavel(u);
-  if (!/^\d{4}(-(0[1-9]|1[0-2]))?$/.test(q.periodo) || q.periodo > hoje()) throw new Recusa('Escolha o mês do relatório.');
+  const semana = /^\d{4}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/.test(q.periodo) && segundaDe(q.periodo) === q.periodo;
+  if (!semana && !/^\d{4}(-(0[1-9]|1[0-2]))?$/.test(q.periodo) || q.periodo > hoje()) throw new Recusa('Escolha o período do relatório.');
   limitar('rel:' + u.id, 30, 10);
   const { pdfs } = await gerar(p, q.periodo), n = Math.min(pdfs.length, Math.max(1, Math.trunc(Number(url.searchParams.get('parte'))) || 1));
   enviar(req, res, 200, pdfs[n - 1], 'application/pdf', { 'Cache-Control': 'private, no-store', 'X-Partes': String(pdfs.length), 'Content-Disposition': `attachment; filename="${arquivoDe(p, q.periodo, n - 1, pdfs.length)}"` });

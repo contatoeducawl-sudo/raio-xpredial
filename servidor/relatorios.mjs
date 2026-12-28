@@ -1,6 +1,7 @@
 /* Relatórios por e-mail e limpeza da rotina antiga.
-   Todo mês, cada prédio recebe um PDF com o que foi registrado no mês anterior; em janeiro, um do ano anterior.
-   Passados 12 meses, a rotina do mês sai do banco, com as fotos. Trava: só depois que o relatório do mês e o do ano foram aceitos pelo e-mail. */
+   Toda segunda, cada prédio recebe um PDF com o que foi registrado na semana anterior; todo mês, um do mês anterior; em janeiro, um do ano anterior.
+   Passados 12 meses, a rotina do mês sai do banco, com as fotos. Travas: só depois que o relatório do mês e o do ano foram aceitos pelo e-mail,
+   e, na primeira vez de cada prédio, só 10 dias depois do lembrete. */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { RAIZ } from './config.mjs';
@@ -9,18 +10,22 @@ import { apagarSoltos, lerArquivo } from './arquivos.mjs';
 import { avisar, enviadoEm, ligado } from './correio.mjs';
 import { feitoEm, lerJson, terminou } from './predios.mjs';
 
-export const MESES_GUARDA = 12;
+export const MESES_GUARDA = 12, DIAS_LEMBRETE = 10;
 const NOMES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-export const nomeDoPeriodo = p => p.length === 4 ? p : `${NOMES[p.slice(5) - 1]} de ${p.slice(0, 4)}`;
+/* Período: aaaa (ano), aaaa-mm (mês) ou aaaa-mm-dd (semana que começa nessa segunda). */
+const TIPO = { 4: 'anual', 7: 'mensal', 10: 'semanal' }, tipoDe = p => TIPO[p.length];
+const maisDias = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+export const segundaDe = d => maisDias(d, -((new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7));
+export const nomeDoPeriodo = p => p.length === 4 ? p : p.length === 10 ? `${br(p)} a ${br(maisDias(p, 6))}` : `${NOMES[p.slice(5) - 1]} de ${p.slice(0, 4)}`;
 const maisMes = (m, n) => { const t = Number(m.slice(0, 4)) * 12 + Number(m.slice(5)) - 1 + n; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };
-/* O mês só vira às 3h: o que estava sendo gravado à meia-noite entra no relatório certo. */
-const mesAtual = () => hoje(-0.125).slice(0, 7);
+/* O dia só vira às 3h: o que estava sendo gravado à meia-noite entra no relatório certo. */
+const diaAtual = () => hoje(-0.125), mesAtual = () => diaAtual().slice(0, 7);
 const br = d => /^\d{4}-\d\d-\d\d/.test(d ?? '') ? d.slice(0, 10).split('-').reverse().join('/') : '—';
 const lista = x => Array.isArray(x) ? x : [];
 
-/* ---------- o que entra em cada período (aaaa-mm ou aaaa) ---------- */
+/* ---------- o que entra em cada período ---------- */
 export function doPeriodo(d, periodo) {
-  const no = x => String(x ?? '').startsWith(periodo), ord = f => (a, b) => String(f(a)).localeCompare(String(f(b)));
+  const fim = periodo.length === 10 && maisDias(periodo, 6), no = x => fim ? String(x ?? '').slice(0, 10) >= periodo && String(x ?? '').slice(0, 10) <= fim : String(x ?? '').startsWith(periodo), ord = f => (a, b) => String(f(a)).localeCompare(String(f(b)));
   const nome = new Map(lista(d.sistemas).map(s => [s.id, s.nome]));
   return {
     rondas: lista(d.rondas).filter(r => no(feitoEm('rondas', r))).sort(ord(r => `${r.data} ${r.ini || r.hora}`)),
@@ -112,7 +117,7 @@ const respira = () => new Promise(r => setImmediate(r));
 
 const situacao = o => o.rel?.sit || o.status;
 const corDe = s => /Pendente/i.test(s) ? VERMELHO : /parcial|Aberta|andamento|Novo|análise/i.test(s) ? LARANJA : VERDE;
-async function mensal(R, r) {
+async function detalhes(R, r) {
   if (r.rondas.length) {
     R.secao('Rondas do zelador');
     for (const x of r.rondas) {
@@ -154,12 +159,12 @@ const somas = r => [[r.rondas.length, 'rondas'], [r.os.length, 'serviços conclu
 
 /* Devolve os PDFs (um ou mais, conforme o peso das fotos) e os arquivos que não cabem em PDF. */
 export async function gerar(p, periodo, limite = LIMITE_PARTE) {
-  const d = lerJson(p.dados), ano = periodo.length === 4, r = doPeriodo(d, periodo), titulo = `Relatório ${ano ? 'anual' : 'mensal'} · ${nomeDoPeriodo(periodo)}`, R = new Relatorio(p.nome, titulo, limite);
-  R.texto(`Relatório ${ano ? 'anual de' : 'de'} ${nomeDoPeriodo(periodo)}`, { tam: 18, negrito: true, cor: AZUL, depois: 1 });
+  const d = lerJson(p.dados), ano = periodo.length === 4, r = doPeriodo(d, periodo), titulo = `Relatório ${tipoDe(periodo)} · ${nomeDoPeriodo(periodo)}`, R = new Relatorio(p.nome, titulo, limite);
+  R.texto(`Relatório ${periodo.length === 7 ? '' : tipoDe(periodo) + ' '}de ${nomeDoPeriodo(periodo)}`, { tam: 18, negrito: true, cor: AZUL, depois: 1 });
   R.texto([p.nome, d.endereco].filter(Boolean).join(' · '), { cor: CINZA, depois: 4 });
   R.numeros(somas(r));
-  if (vazio(r)) R.texto(`Nenhum registro foi feito em ${nomeDoPeriodo(periodo)}.`, { depois: 4 });
-  if (!ano) await mensal(R, r);
+  if (vazio(r)) R.texto(`Nenhum registro foi feito ${periodo.length === 10 ? 'na semana de' : 'em'} ${nomeDoPeriodo(periodo)}.`, { depois: 4 });
+  if (!ano) await detalhes(R, r);
   else if (!vazio(r)) {
     R.secao('Mês a mês'); const M = Array.from({ length: 12 }, (_, i) => `${periodo}-${String(i + 1).padStart(2, '0')}`).map(m => [m, doPeriodo(d, m)]).filter(([, x]) => !vazio(x));
     const custo = l => l.reduce((a, o) => a + (Number(o.custo) || 0), 0), reais = v => 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -177,21 +182,21 @@ export async function gerar(p, periodo, limite = LIMITE_PARTE) {
   pendencias(R, r);
   return { pdfs: R.terminar(), extras: R.extras };
 }
-const arquivoDe = (p, periodo, i, n) => `Relatorio ${periodo} ${p.nome}${n > 1 ? ` parte ${i + 1}` : ''}.pdf`.normalize('NFD').replace(/[^\w .-]/g, '');
+const arquivoDe = (p, periodo, i, n) => `Relatorio ${periodo.length === 10 ? 'semana ' : ''}${periodo} ${p.nome}${n > 1 ? ` parte ${i + 1}` : ''}.pdf`.normalize('NFD').replace(/[^\w .-]/g, '');
 export { arquivoDe };
 
 /* ---------- envio ---------- */
 export const chaveDe = (predioId, periodo) => `relatorio:${predioId}:${periodo}`;
 async function enviar(p, cli, periodo) {
   const chave = chaveDe(p.id, periodo); if (await enviadoEm(cli.id, chave)) return true;
-  const { pdfs, extras } = await gerar(p, periodo), ano = periodo.length === 4;
+  const { pdfs, extras } = await gerar(p, periodo), tipo = tipoDe(periodo);
   /* Os arquivos soltos seguem em grupos do mesmo tamanho. */
   const grupos = pdfs.map((b, i) => [{ filename: arquivoDe(p, periodo, i, pdfs.length), content: b, contentType: 'application/pdf' }]); let peso = LIMITE_PARTE;
   for (const x of extras) { if (peso + x.content.length > LIMITE_PARTE) { grupos.push([]); peso = 0; } grupos.at(-1).push(x); peso += x.content.length; }
   for (const [i, anexos] of grupos.entries()) {
     const parte = grupos.length > 1 ? ` (${i + 1} de ${grupos.length})` : '';
-    if (!await avisar(cli.id, `${chave}:${i + 1}-${grupos.length}`, cli.email, `Relatório ${ano ? 'anual' : 'mensal'} de ${nomeDoPeriodo(periodo)}: ${p.nome}${parte}`,
-      `Olá, ${cli.resp || cli.nome}.\n\nSegue em anexo o relatório ${ano ? 'anual' : 'mensal'} de ${p.nome}, referente a ${nomeDoPeriodo(periodo)}${parte}.\n\nGuarde este arquivo. ${ano ? 'Ele reúne os relatórios mensais do ano; as fotos estão nos relatórios de cada mês.' : `Os registros da rotina ficam na plataforma por ${MESES_GUARDA} meses e depois são apagados. Documentos, como alvarás e laudos, continuam guardados.`}`, anexos)) return false;
+    if (!await avisar(cli.id, `${chave}:${i + 1}-${grupos.length}`, cli.email, `Relatório ${tipo} de ${nomeDoPeriodo(periodo)}: ${p.nome}${parte}`,
+      `Olá, ${cli.resp || cli.nome}.\n\nSegue em anexo o relatório ${tipo} de ${p.nome}, referente a ${nomeDoPeriodo(periodo)}${parte}.\n\n${tipo === 'semanal' ? 'O relatório mensal, com todas as semanas, é enviado no começo do mês seguinte.' : tipo === 'anual' ? 'Guarde este arquivo. Ele reúne os relatórios mensais do ano; as fotos estão nos relatórios de cada mês.' : `Guarde este arquivo. Os registros da rotina ficam na plataforma por ${MESES_GUARDA} meses e depois são apagados. Documentos, como alvarás e laudos, continuam guardados.`}`, anexos)) return false;
   }
   await pool.query('INSERT IGNORE INTO emails (cliente_id, chave, enviado_em) VALUES (?,?,?)', [cli.id, chave, agora()]);
   return true;
@@ -211,7 +216,18 @@ export function enxugar(d, saiu) {
   for (const v of Object.values(d.vi ?? {})) if (v && (v.obs || lista(v.fotos).length) && saiu(String(feitoEm('vi', v)).slice(0, 7))) { v.obs = ''; v.fotos = []; n++; }
   return n;
 }
+/* Lembrete único por prédio, 10 dias antes da primeira vez em que registros antigos saem. Responde se a limpeza já pode acontecer. */
+async function lembrar(p, cli) {
+  const chave = `apaga:${p.id}`, hj = diaAtual(), enviado = await enviadoEm(cli.id, chave);
+  if (enviado) return hj >= maisDias(new Date(enviado.replace(' ', 'T') + 'Z').toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' }), DIAS_LEMBRETE);
+  const virada = `${maisMes(mesAtual(), 1)}-01`, daqui = maisDias(hj, DIAS_LEMBRETE), corte = maisMes(mesAtual(), -MESES_GUARDA - (daqui >= virada ? 0 : 1));
+  if (!enxugar(lerJson(p.dados), m => /^\d{4}-\d\d$/.test(m) && m <= corte)) return false;
+  await avisar(cli.id, chave, cli.email, `Lembrete: registros antigos de ${p.nome} começam a ser substituídos em ${br(daqui)}`,
+    `Olá, ${cli.resp || cli.nome}.\n\nO ${p.nome} está completando ${MESES_GUARDA} meses de registros no Raio-X Predial. A partir de ${br(daqui)}, os registros mais antigos começam a ser apagados e substituídos pelos novos, um mês de cada vez. Os registros feitos até ${nomeDoPeriodo(corte)} são os primeiros.\n\nVocê já recebeu esses registros por e-mail, com as fotos, nos relatórios de cada mês. Confira se guardou esses arquivos. Se faltar algum, entre na plataforma antes dessa data, abra "Relatórios" e baixe de novo.\n\nSaem as rondas, os serviços concluídos, os chamados encerrados, os levantamentos e as fotos desses registros. Os documentos, como alvarás, laudos e AVCB, os serviços com ART ou validade e o que estiver em aberto continuam guardados.`);
+  return false;
+}
 async function limpar(p, cli) {
+  if (!await lembrar(p, cli)) return;
   const corte = maisMes(mesAtual(), -MESES_GUARDA - 1);
   const feitos = new Set((await linhas('SELECT chave FROM emails WHERE cliente_id = ? AND chave LIKE ?', [cli.id, chaveDe(p.id, '%')])).map(x => x.chave));
   const saiu = m => /^\d{4}-\d\d$/.test(m) && m <= corte && feitos.has(chaveDe(p.id, m)) && feitos.has(chaveDe(p.id, m.slice(0, 4)));
@@ -241,9 +257,12 @@ export async function rotinaDeRelatorios() {
         const M = [...meses].filter(m => /^\d{4}-\d\d$/.test(m) && m <= passado).sort(), anos = [...new Set(M.map(m => m.slice(0, 4)))].filter(a => a < atual.slice(0, 4));
         let bem = true;
         for (const periodo of [...M, ...anos]) if (!(bem = await enviar(p, cli, periodo))) break;
+        /* A semana passada sai sempre; se o e-mail ficou parado, as semanas anteriores já estão no relatório do mês. */
+        const semana = maisDias(segundaDe(diaAtual()), -7), mesesOk = bem;
+        if (bem && p.liberado_em.slice(0, 10) <= maisDias(semana, 6) && !(cli.fim_em && cli.fim_em < semana)) bem = await enviar(p, cli, semana);
         if (!!p.relatorio_falha === bem) await pool.query('UPDATE predios SET relatorio_falha = ? WHERE id = ?', [bem ? null : hoje(), id]);
-        if (!bem) { tentou.set(id, Date.now()); continue; }
-        await limpar(p, cli);
+        if (!bem) tentou.set(id, Date.now());
+        if (mesesOk) await limpar(p, cli);
       } catch (e) { tentou.set(id, Date.now()); console.error('relatórios', id, e.message); }
     }
   } finally { rodando = false; }

@@ -29,9 +29,9 @@ Em "Cortesias e descontos", a administração geral dá de 1% a 100% a um client
 
 ## Relatórios e limpeza dos 12 meses
 
-Com o e-mail ligado, cada prédio liberado recebe, no começo do mês, um PDF com tudo o que foi registrado no mês anterior, com fotos (`servidor/relatorios.mjs`). Quando as fotos pesam mais de 11 MB, ele sai em partes, uma por e-mail. Em janeiro sai também o relatório do ano, sem fotos. O mês de cada registro é o dia em que o servidor o recebeu pronto (`fch`); quem muda um registro pronto faz ele entrar no próximo relatório.
+Com o e-mail ligado, cada prédio liberado recebe toda segunda um PDF com o que foi registrado na semana anterior e, no começo do mês, um com tudo o que foi registrado no mês anterior, os dois com fotos (`servidor/relatorios.mjs`). Se o e-mail ficar parado, só a última semana é enviada depois; as outras já estão no relatório do mês. Quando as fotos pesam mais de 11 MB, ele sai em partes, uma por e-mail. Em janeiro sai também o relatório do ano, sem fotos. O mês de cada registro é o dia em que o servidor o recebeu pronto (`fch`); quem muda um registro pronto faz ele entrar no próximo relatório.
 
-Passados 12 meses, saem do banco as rondas, os serviços concluídos, os chamados encerrados, as observações e fotos dos levantamentos e as fotos que ninguém mais usa. Só sai o mês cujos relatórios, mensal e anual, foram aceitos pelo e-mail. Documentos, reformas, cadastro, plano, itens em aberto e serviços com ART ou validade ficam. Se o envio falhar, a administração vê um aviso no painel, o servidor tenta de novo e nada é apagado.
+Passados 12 meses, saem do banco as rondas, os serviços concluídos, os chamados encerrados, as observações e fotos dos levantamentos e as fotos que ninguém mais usa. Só sai o mês cujos relatórios, mensal e anual, foram aceitos pelo e-mail. Antes da primeira limpeza de cada prédio, o cliente recebe um lembrete, e nada é apagado antes de completar 10 dias desse envio. Documentos, reformas, cadastro, plano, itens em aberto e serviços com ART ou validade ficam. Se o envio falhar, a administração vê um aviso no painel, o servidor tenta de novo e nada é apagado.
 
 ## Atraso e fim de contrato
 
