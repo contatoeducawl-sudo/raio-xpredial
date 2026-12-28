@@ -1,0 +1,15 @@
+{
+  "name": "raio-x-predial",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Raio-X Predial: site, painel, app do zelador e servidor",
+  "type": "module",
+  "main": "servidor/index.mjs",
+  "scripts": {
+    "start": "node servidor/index.mjs",
+    "test": "node testes/integracao.mjs",
+    "test:seguranca": "node testes/seguranca.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": { "mysql2": "^3.11.0", "nodemailer": "^11.4.1" }
+}

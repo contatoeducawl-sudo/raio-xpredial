@@ -1,0 +1,4 @@
+Bibliotecas de terceiros servidas pelo próprio site (sem depender de CDN externo):
+- jspdf.umd.min.js: jsPDF 2.5.1 (licença MIT), https://github.com/parallax/jsPDF
+- qrcode.js: qrcode-generator 1.4.4 (licença MIT), Kazuhiko Arase
+- jsqr.js: jsQR 1.4.0 (licença Apache 2.0), https://github.com/cozmo/jsQR
