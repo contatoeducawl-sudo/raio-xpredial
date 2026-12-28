@@ -11,6 +11,8 @@ const produtos = new Map(), vendas = new Map(); let nAviso = 0;
 const CICLOS = { AVULSO: 0, MONTHLY: 1, QUARTERLY: 3, SEMIANNUALLY: 6, YEARLY: 12 };
 const FORMAS = ['UNDEFINED', 'BOLETO', 'PIX', 'CREDIT_CARD'];
 class Falha extends Error { constructor(m, h = 400) { super(m); this.h = h; } }
+/* Primeira data com este dia do mês, a partir de uma data (inclusive). */
+const proximoDia = (de, n) => { const x = new Date(de + 'T12:00:00Z'); while (x.getUTCDate() !== n) x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
 const dia = (d = 0, m = 0) => { const x = new Date(new Date().toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' }) + 'T12:00:00Z'); x.setUTCMonth(x.getUTCMonth() + m); x.setUTCDate(x.getUTCDate() + d); return x.toISOString().slice(0, 10); };
 const hoje = () => dia(), txt = (v, n) => String(v ?? '').trim().slice(0, n);
 const codigo = t => t + Array.from({ length: 12 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[randomInt(32)]).join('');
@@ -42,6 +44,8 @@ function vender(p, base) {
   if (parc > 1 && k.valor / parc < 5) throw new Falha('Cada parcela precisa ter pelo menos R$ 5,00.');
   if (!ref) throw new Falha('Informe a referência do pedido no site.');
   if (ret && dominio) { let h = ''; try { h = new URL(ret).hostname; } catch {} if (h !== dominio && !h.endsWith('.' + dominio)) throw new Falha('O endereço de retorno precisa ser do próprio site.'); }
+  const dv = p.dia_vencimento ?? null;
+  if (dv !== null && !(Number.isInteger(Number(dv)) && dv >= 1 && dv <= 28)) throw new Falha('O dia de vencimento vai de 1 a 28.');
   if (txt(c.nome, 160).length < 3) throw new Falha('Informe o nome do cliente.');
   if (!documento(c.documento)) throw new Falha('CPF ou CNPJ inválido.');
   if (!/^\S+@\S+\.\S+$/.test(c.email ?? '')) throw new Falha('E-mail do cliente inválido.');
@@ -49,12 +53,12 @@ function vender(p, base) {
   if (ja) { if (JSON.stringify(ja.itens) !== JSON.stringify(k.itens) || ja.valor !== k.valor || ja.doc !== doc) throw new Falha('Esta referência já foi usada em outro pedido.', 409); return resumo(ja); }
   const cod = codigo(assin ? 'WLA' : 'WLC'), teste = assin && k.teste > 0 && !p.sem_teste;
   const v = { codigo: cod, assin, doc, referencia: ref, retorno: ret, itens: k.itens, descricao: k.descricao, email: c.email.toLowerCase(), cliente: c.nome, valor: k.valor, ciclo: k.ciclo, parcelas: parc, dias: k.dias, forma, criado_em: new Date().toISOString().slice(0, 19).replace('T', ' '),
-    situacao: assin ? (teste ? 'teste' : 'aguardando') : 'aberta', vencimento: dia(teste ? k.teste : Math.max(0, Math.min(30, Number(p.dias_vencimento ?? 3)))), acesso: teste, acesso_ate: null, teste_ate: null, pago_em: null, estorno_link: null, aberta: true, link: `${base}/_teste/pagina/${cod}` };
+    situacao: assin ? (teste ? 'teste' : 'aguardando') : 'aberta', vencimento: teste && dv ? proximoDia(dia(k.teste), Number(dv)) : dia(teste ? k.teste : Math.max(0, Math.min(30, Number(p.dias_vencimento ?? 3)))), acesso: teste, acesso_ate: null, teste_ate: null, pago_em: null, estorno_link: null, aberta: true, link: `${base}/_teste/pagina/${cod}` };
   if (teste) v.teste_ate = v.vencimento; vendas.set(cod, v); return resumo(v);
 }
 function resumo(v) {
   const r = { codigo: v.codigo, tipo: v.assin ? 'assinatura' : 'compra', referencia: v.referencia, itens: v.itens, produto: v.itens[0]?.produto ?? null, descricao: v.descricao, email: v.email, cliente: v.cliente, situacao: v.situacao, criado_em: v.criado_em, acesso: v.acesso, acesso_ate: v.acesso_ate ?? v.teste_ate, valor: v.valor };
-  return { ...r, ...(v.assin ? { ciclo: v.ciclo, teste_ate: v.teste_ate } : { parcelas: v.parcelas }), link: v.aberta ? v.link : null, vencimento: v.assin && !v.aberta ? null : v.vencimento, pago_em: v.pago_em, nota_fiscal: null, estorno_link: v.estorno_link };
+  return { ...r, ...(v.assin ? { ciclo: v.ciclo, teste_ate: v.teste_ate } : { parcelas: v.parcelas }), link: v.aberta ? v.link : null, vencimento: v.assin && !v.aberta ? null : v.vencimento, pago_em: v.pago_em, nota_fiscal: null, estorno_link: v.estorno_link, fatura: v.assin && !v.pago_em && !v.aberta ? null : v.link ?? null };
 }
 async function avisar(v, evento) {
   if (!aviso) return 'sem endereço de avisos';

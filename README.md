@@ -39,7 +39,7 @@ Com o e-mail ligado, o cliente recebe avisos 6 e 3 dias antes do vencimento, no 
 
 O contrato termina quando a assinatura é encerrada e o acesso acaba. A partir daí, o cliente tem 60 dias para baixar os dados. Ele e a administração são avisados no começo e 15 dias antes do fim; nesses 15 dias o cliente é lembrado a cada 3. A tela "Fim de contrato" mostra os prazos e baixa o backup. Depois dos 60 dias, prédios, pessoas, fotos e documentos são apagados sozinhos; ficam o nome do cliente, o contrato aceito e os pedidos. Nada é apagado se o último aviso não tiver saído por e-mail pelo menos 10 dias antes, ou se a central não responder na hora de conferir. Quem assina de novo dentro do prazo não perde nada.
 
-O contrato de adesão fica na constante `CONTRATO` do `index.html`: a tela, o PDF timbrado, a cópia por e-mail e o código de verificação saem dela. Ao mudar o texto, mude também a versão em `montarAceite`. O PDF baixado na hora da assinatura sai com CNPJ e CPF completos; depois, só com os últimos números, porque o site não os guarda. O dia de vencimento escolhido ainda depende do campo na WL Central: não abra as vendas antes.
+O contrato de adesão fica na constante `CONTRATO` do `index.html`: a tela, o PDF timbrado, a cópia por e-mail e o código de verificação saem dela. Ao mudar o texto, mude também a versão em `montarAceite`. O PDF baixado na hora da assinatura sai com CNPJ e CPF completos; depois, só com os últimos números, porque o site não os guarda. O dia de vencimento escolhido vai para a WL Central em `dia_vencimento`.
 
 A WL Central manda os avisos para `POST /api/avisos-central`.
 
