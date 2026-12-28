@@ -225,6 +225,7 @@ try {
   await teste('extra. contrato: sem aceite, dia ou endereço não assina; o quadro-resumo guarda o que foi contratado', async () => {
     const A = cadastro('x@exemplo.com').aceite; for (const m of [{ ok: false }, { dia: 0 }, { dia: 29 }, { dia: 'x' }, { end: '' }]) assert.equal((await assinar('contrato@exemplo.com', { documento: cnpj(70), aceite: { ...A, ...m } }))[1].st, 400, JSON.stringify(m));
     const [p, r] = await assinar('contrato@exemplo.com', { documento: cnpj(70), torres: [torre(90), torre(150, 'Torre B')] }); assert.equal(r.st, 200, r.erro);
+    assert.equal(r.assinatura.vencimento.slice(8), '10'); // a primeira mensalidade cai no dia escolhido
     const e = await p.get('/api/estado'), a = e.clientes[0].aceite; assert.equal(a.ver, '2.0'); assert.match(a.hash, /^[0-9a-f]{64}$/); assert.equal(a.q.valor, 229.82); assert.equal(a.q.dia, 10); assert.deepEqual(a.q.torres.map(t => t.unid), [90, 150]); assert.ok(a.q.teste && a.q.venc);
     await p.post(`/api/predios/${e.predios[0].id}/torres`, { torres: [torre(90)] }); assert.equal((await p.get('/api/estado')).clientes[0].aceite.q.torres.length, 2); // mudar depois não altera o contrato aceito
   });
@@ -243,6 +244,7 @@ try {
     const m = new Pessoa(); assert.equal((await m.post('/api/entrar', { perfil: 'adm', email: 'carteira@exemplo.com', senha: 'Carteira123' })).st, 200); assert.equal(await tem(m), false);
     const semCel = await m.post('/api/assinatura/comprar', { chave: randomBytes(20).toString('hex'), documento: CPF2, forma: 'BOLETO', aceite: { nome: 'Marina Lima', cpf: CPF, cargo: 'Sócia', ok: true, dia: 5, end: 'Av. Exemplo, 1' } }); assert.equal(semCel.st, 400); assert.match(semCel.erro, /celular com DDD/);
     const a = await m.post('/api/assinatura/comprar', { tel: '(11) 98888-7777', chave: randomBytes(20).toString('hex'), documento: CPF2, forma: 'BOLETO', aceite: { nome: 'Marina Lima', cpf: CPF, cargo: 'Sócia', ok: true, dia: 5, end: 'Av. Exemplo, 1' } }); assert.equal(a.st, 200, a.erro); assert.equal(a.valor, 179.82);
+    assert.equal(a.vencimento.slice(8), '05');
     const novo = await m.post('/api/predios', { predio: predio('Prédio 3'), torres: [torre(150)] }); assert.equal(novo.st, 200, novo.erro); assert.equal((await m.get('/api/assinatura')).atual.valor, 179.82);
     assert.equal((await m.post(`/api/predios/${novo.id}/liberar`)).st, 403); assert.equal((await dona.post(`/api/predios/${novo.id}/liberar`)).st, 200);
     assert.equal((await m.get('/api/assinatura')).atual.valor, 309.74);
