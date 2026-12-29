@@ -9,9 +9,9 @@ import { agora, criarTabelas, hoje, linhas, pool, registrar, transacao, uma } fr
 import { abrirSessao, celular, codigoPredio, conferirSenha, documentoOk, emailOk, embaralharSenha, exigirSenha, fecharSessao, idOk, ipDe, lerSessao, limitar, minimoDe, novoId, Recusa, senhaAntiga, txt, zerarLimite } from './seguranca.mjs';
 import { codigosReserva, conferirSegundaEtapa, novoSegredo, passoDoCodigo, SEM_DUAS_ETAPAS } from './duas-etapas.mjs';
 import * as cobranca from './cobranca.mjs';
-import { diaDaExclusao, rotinaDeEncerramento } from './encerramento.mjs';
-import { arquivoDe, gerar, rotinaDeRelatorios, segundaDe } from './relatorios.mjs';
-import { avisar, conferirCorreio, mandarTeste, ligado as emailLigado } from './correio.mjs';
+import { avisarPagamentos, diaDaExclusao, modelosDe, rotinaDeEncerramento } from './encerramento.mjs';
+import { arquivoDe, gerar, nomeDoPeriodo, periodoInteiro, reenviar, rotinaDeRelatorios, segundaDe } from './relatorios.mjs';
+import { avisar, conferirCorreio, mandar, mandarTeste, ligado as emailLigado } from './correio.mjs';
 import { DESCONTO_DEMAIS, DIAS_TESTE, FAIXAS, montarCarrinho } from './produtos.mjs';
 import { dadosIniciais, gravarAlteracoes, gravarTorres, lerJson, lerTorres, montarPredio, paraZelador, retratoPublico } from './predios.mjs';
 import { guardarArquivo, lerArquivo, prepararPasta } from './arquivos.mjs';
@@ -349,13 +349,17 @@ rota('GET', '/api/predios/:id', async ({ u, q, url }) => {
   if (url.searchParams.has('copia')) { if (u.perfil !== 'admin') await exigirResponsavel(u); } else await exigirAcesso(u);
   return predioParaTela(u, p);
 });
+function exigirPeriodo(x) {
+  const semana = /^\d{4}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/.test(x) && segundaDe(x) === x;
+  if (!semana && !/^\d{4}(-(0[1-9]|1[0-2]))?$/.test(x) || x > hoje()) throw new Recusa('Escolha o período do relatório.');
+  return x;
+}
 /* O mesmo relatório que vai por e-mail, para baixar de novo enquanto os registros estão guardados. */
 rota('GET', '/api/predios/:id/relatorio/:periodo', async ({ u, q, url, req, res }) => {
   const p = await predioDe(u, q.id);
   if (u.perfil === 'zelador') throw new Recusa('Os relatórios são da administração.', 403);
   if (u.perfil !== 'admin' && !await cobranca.temAcesso(u.cliente_id)) await exigirResponsavel(u);
-  const semana = /^\d{4}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/.test(q.periodo) && segundaDe(q.periodo) === q.periodo;
-  if (!semana && !/^\d{4}(-(0[1-9]|1[0-2]))?$/.test(q.periodo) || q.periodo > hoje()) throw new Recusa('Escolha o período do relatório.');
+  exigirPeriodo(q.periodo);
   limitar('rel:' + u.id, 30, 10);
   const { pdfs } = await gerar(p, q.periodo), n = Math.min(pdfs.length, Math.max(1, Math.trunc(Number(url.searchParams.get('parte'))) || 1));
   enviar(req, res, 200, pdfs[n - 1], 'application/pdf', { 'Cache-Control': 'private, no-store', 'X-Partes': String(pdfs.length), 'Content-Disposition': `attachment; filename="${arquivoDe(p, q.periodo, n - 1, pdfs.length)}"` });
@@ -528,6 +532,53 @@ rota('POST', '/api/admin/cortesias/:id/encerrar', async ({ u, q }) => {
   return { ok: true };
 });
 
+/* administração geral: E-mails */
+const FALHOU = 'O e-mail não saiu. Confira o endereço e tente de novo em instantes.';
+const exigirCorreio = u => { soAdmin(u); if (!emailLigado()) throw new Recusa('O envio de e-mails está desligado. Falta configurar o e-mail no servidor.', 409); limitar('carta:' + u.id, 60, 60); };
+const exigirChave = v => { if (!/^[\w-]{16,50}$/.test(v ?? '')) throw new Recusa('Atualize a página e tente de novo.'); return v; };
+/* Relatório com muitas fotos demora: passado este tempo, a tela é liberada e o envio termina sozinho. */
+const comPressa = (fn, ms = 12e3) => Promise.race([fn, new Promise(r => setTimeout(r, ms, 'enviando').unref())]);
+rota('GET', '/api/admin/emails', async ({ u }) => {
+  soAdmin(u);
+  const predios = await linhas('SELECT id, cliente_id, nome FROM predios WHERE removido_em IS NULL ORDER BY nome');
+  const clientes = await Promise.all((await linhas('SELECT * FROM clientes WHERE removido_em IS NULL ORDER BY nome')).map(async c => ({ id: c.id, nome: c.nome, email: c.email, modelos: await modelosDe(c), predios: predios.filter(p => p.cliente_id === c.id).map(p => ({ id: p.id, nome: p.nome })) })));
+  const mensagens = await linhas(`SELECT m.id, m.em, m.usuario_id IS NOT NULL AS manual, m.tipo, m.para, m.assunto, m.anexos, m.st, m.cliente_id, c.nome AS cliente FROM mensagens m LEFT JOIN clientes c ON c.id = m.cliente_id ORDER BY m.em DESC LIMIT 200`);
+  return { ligado: emailLigado(), de: config.correio.de, meu: u.email, clientes, mensagens: mensagens.map(m => ({ ...m, manual: !!m.manual, st: m.st === 'enviando' && m.em < agora(-15 * 6e4) ? 'incerto' : m.st })) };
+});
+rota('GET', '/api/admin/emails/:id', async ({ u, q }) => {
+  soAdmin(u); const m = await uma('SELECT texto FROM mensagens WHERE id = ?', [q.id]); if (!m) throw new Recusa('E-mail não encontrado.', 404); return m;
+});
+/* Para: um cliente (vai ao e-mail do cadastro), outro endereço, ou a própria administração, como teste. */
+async function destino(u, b) {
+  const cli = b.cliente ? await clienteDe(txt(b.cliente, 32)) : null;
+  if (b.cliente && !cli) throw new Recusa('Cliente não encontrado.', 404);
+  const para = b.teste === true ? u.email : txt(b.para).toLowerCase() || cli?.email;
+  if (!para || !emailOk(para)) throw new Recusa('Informe um e-mail válido.');
+  return { cli, para };
+}
+rota('POST', '/api/admin/emails', async ({ u, b }) => {
+  exigirCorreio(u);
+  const { cli, para } = await destino(u, b), assunto = txt(b.assunto, 150), texto = String(b.texto ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim();
+  if (!assunto) throw new Recusa('Escreva o assunto.');
+  if (!texto) throw new Recusa('Escreva a mensagem.');
+  if (texto.length > 10000) throw new Recusa('A mensagem passou de 10.000 letras.');
+  const st = await comPressa(mandar({ chave: exigirChave(b.chave), usuarioId: u.id, clienteId: b.teste === true ? null : cli?.id, tipo: b.teste === true ? 'teste' : 'avulso', para, assunto: b.teste === true ? `[Teste] ${assunto}` : assunto, texto }));
+  if (st === 'falhou') throw new Recusa(FALHOU, 502);
+  await registrar(u, `E-mail ${b.teste === true ? 'de teste' : `para ${cli?.nome ?? para}`}: ${assunto}`);
+  return { st, para };
+});
+rota('POST', '/api/admin/emails/relatorio', async ({ u, b }) => {
+  exigirCorreio(u);
+  const p = await predioDe(u, b.predio), cli = await clienteDe(p.cliente_id), periodo = exigirPeriodo(String(b.periodo ?? '')), chave = exigirChave(b.chave);
+  const { para } = await destino(u, { cliente: cli.id, para: b.para });
+  if (!periodoInteiro(p, periodo)) throw new Recusa('Os registros deste período já passaram dos 12 meses e podem ter sido apagados. O relatório completo é o que foi enviado na época.', 409);
+  const envio = reenviar(p, cli, periodo, { chave, usuarioId: u.id, para }).then(ok => ok ? 'enviado' : 'falhou', e => { console.error('reenvio de relatório', e.message); return 'falhou'; });
+  const st = await comPressa(envio);
+  if (st === 'falhou') throw new Recusa(FALHOU, 502);
+  await registrar(u, `Relatório de ${nomeDoPeriodo(periodo)} reenviado para ${para === cli.email ? cli.nome : para}`, p.id);
+  return { st, para };
+});
+
 /* administração geral: Financeiro */
 const SITUACOES = ['aberta', 'aguardando', 'paga', 'ativa', 'teste', 'vencida', 'atrasada', 'devolvendo', 'estornada', 'contestada', 'cancelada'];
 rota('GET', '/api/admin/resumo', async ({ u, url }) => { soAdmin(u); const mes = url.searchParams.get('mes') ?? ''; return cobranca.resumoNaCentral(/^\d{4}-\d\d$/.test(mes) ? mes : hoje().slice(0, 7)); });
@@ -580,7 +631,12 @@ async function atender(req, res) {
   const saida = await r.fn({ u, b, q: r.re.exec(url.pathname).groups ?? {}, url, req, res });
   if (!res.headersSent) enviar(req, res, 200, saida ?? { ok: true });
 }
-const receberAviso = cobranca.receberAviso;
+/* O cliente recebe o e-mail do pagamento logo depois do aviso, sem segurar a resposta à central. */
+async function receberAviso(corpo, cabecalhos) {
+  const st = await cobranca.receberAviso(corpo, cabecalhos);
+  if (st === 200) setImmediate(() => avisarPagamentos().catch(e => console.error('avisos de pagamento', e.message)));
+  return st;
+}
 const servidor = http.createServer((req, res) => atender(req, res).catch(e => {
   if (!(e instanceof Recusa)) console.error('falha', req.method, String(req.url).split('?')[0], e.code ?? '', e.message);
   if (res.headersSent) return res.destroy();
@@ -618,7 +674,7 @@ if (cobranca.central) cobranca.enviarProdutos().then(r => console.log('Produtos 
 conferirCorreio().then(mandarTeste).catch(e => console.error('e-mail de teste', e.message));
 const diaria = () => cobranca.conferenciaDiaria().then(cobranca.acertarCortesias).catch(e => console.error('conferência diária', e.message)).then(rotinaDeEncerramento).catch(e => console.error('fim de contrato', e.message)).then(rotinaDeRelatorios).catch(e => console.error('relatórios', e.message));
 /* O endereço de quem entrou fica 6 meses (Marco Civil da Internet, art. 15) e depois é apagado. */
-const limpeza = () => Promise.all([pool.query('UPDATE registros SET ip = NULL WHERE ip IS NOT NULL AND em < ?', [agora(-183 * 864e5)]), pool.query('DELETE FROM sessoes WHERE expira_em < ?', [agora()])]).catch(e => console.error('limpeza', e.message));
+const limpeza = () => Promise.all([pool.query('UPDATE registros SET ip = NULL WHERE ip IS NOT NULL AND em < ?', [agora(-183 * 864e5)]), pool.query('DELETE FROM sessoes WHERE expira_em < ?', [agora()]), pool.query('DELETE FROM mensagens WHERE em < ?', [agora(-365 * 864e5)])]).catch(e => console.error('limpeza', e.message));
 setInterval(limpeza, 6 * 36e5).unref(); setTimeout(limpeza, 20e3).unref();
 setInterval(diaria, 36e5).unref(); setTimeout(diaria, 15e3).unref();
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { servidor.close(() => pool.end().finally(() => process.exit(0))); servidor.closeIdleConnections(); setTimeout(() => process.exit(0), 5000).unref(); });

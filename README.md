@@ -53,4 +53,4 @@ A WL Central manda os avisos para `POST /api/avisos-central`.
 
 ## Testes
 
-Com um MySQL ou MariaDB local: `DB_USER=... DB_SENHA=... npm test`. O banco `raiox_teste` é apagado e recriado a cada vez. `npm run test:seguranca` tenta invadir uma cópia local (banco `raiox_teste_seg`); nunca aponte para o endereço real.
+Com um MySQL ou MariaDB local: `DB_USER=... DB_SENHA=... npm test`. `npm run test:emails` confere a tela "E-mails" e os avisos de cobrança (banco `raiox_teste_email`); os três testes podem rodar ao mesmo tempo. O banco `raiox_teste` é apagado e recriado a cada vez. `npm run test:seguranca` tenta invadir uma cópia local (banco `raiox_teste_seg`); nunca aponte para o endereço real.

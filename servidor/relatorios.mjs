@@ -7,7 +7,7 @@ import path from 'node:path';
 import { RAIZ } from './config.mjs';
 import { agora, hoje, linhas, pool, registrar, transacao, uma } from './banco.mjs';
 import { apagarSoltos, lerArquivo } from './arquivos.mjs';
-import { avisar, enviadoEm, ligado } from './correio.mjs';
+import { avisar, enviadoEm, ligado, mandar } from './correio.mjs';
 import { feitoEm, lerJson, terminou } from './predios.mjs';
 
 export const MESES_GUARDA = 12, DIAS_LEMBRETE = 10;
@@ -187,18 +187,32 @@ export { arquivoDe };
 
 /* ---------- envio ---------- */
 export const chaveDe = (predioId, periodo) => `relatorio:${predioId}:${periodo}`;
-async function enviar(p, cli, periodo) {
-  const chave = chaveDe(p.id, periodo); if (await enviadoEm(cli.id, chave)) return true;
+/* As mensagens de um relatório, uma por grupo de arquivos. */
+async function montarEnvio(p, cli, periodo) {
   const { pdfs, extras } = await gerar(p, periodo), tipo = tipoDe(periodo);
   /* Os arquivos soltos seguem em grupos do mesmo tamanho. */
   const grupos = pdfs.map((b, i) => [{ filename: arquivoDe(p, periodo, i, pdfs.length), content: b, contentType: 'application/pdf' }]); let peso = LIMITE_PARTE;
   for (const x of extras) { if (peso + x.content.length > LIMITE_PARTE) { grupos.push([]); peso = 0; } grupos.at(-1).push(x); peso += x.content.length; }
-  for (const [i, anexos] of grupos.entries()) {
+  const aberto = fimDoPeriodo(periodo) >= hoje() ? `, com o que foi registrado até ${br(hoje())}` : '';
+  return grupos.map((anexos, i) => {
     const parte = grupos.length > 1 ? ` (${i + 1} de ${grupos.length})` : '';
-    if (!await avisar(cli.id, `${chave}:${i + 1}-${grupos.length}`, cli.email, `Relatório ${tipo} de ${nomeDoPeriodo(periodo)}: ${p.nome}${parte}`,
-      `Olá, ${cli.resp || cli.nome}.\n\nSegue em anexo o relatório ${tipo} de ${p.nome}, referente a ${nomeDoPeriodo(periodo)}${parte}.\n\n${tipo === 'semanal' ? 'O relatório mensal, com todas as semanas, é enviado no começo do mês seguinte.' : tipo === 'anual' ? 'Guarde este arquivo. Ele reúne os relatórios mensais do ano; as fotos estão nos relatórios de cada mês.' : `Guarde este arquivo. Os registros da rotina ficam na plataforma por ${MESES_GUARDA} meses e depois são apagados. Documentos, como alvarás e laudos, continuam guardados.`}`, anexos)) return false;
-  }
+    return { anexos, parte: `${i + 1}-${grupos.length}`, assunto: `Relatório ${tipo} de ${nomeDoPeriodo(periodo)}: ${p.nome}${parte}`,
+      texto: `Olá, ${cli.resp || cli.nome}.\n\nSegue em anexo o relatório ${tipo} de ${p.nome}, referente a ${nomeDoPeriodo(periodo)}${aberto}${parte}.\n\n${tipo === 'semanal' ? 'O relatório mensal, com todas as semanas, é enviado no começo do mês seguinte.' : tipo === 'anual' ? 'Guarde este arquivo. Ele reúne os relatórios mensais do ano; as fotos estão nos relatórios de cada mês.' : `Guarde este arquivo. Os registros da rotina ficam na plataforma por ${MESES_GUARDA} meses e depois são apagados. Documentos, como alvarás e laudos, continuam guardados.`}` };
+  });
+}
+async function enviar(p, cli, periodo) {
+  const chave = chaveDe(p.id, periodo); if (await enviadoEm(cli.id, chave)) return true;
+  for (const m of await montarEnvio(p, cli, periodo)) if (!await avisar(cli.id, `${chave}:${m.parte}`, cli.email, m.assunto, m.texto, m.anexos)) return false;
   await pool.query('INSERT IGNORE INTO emails (cliente_id, chave, enviado_em) VALUES (?,?,?)', [cli.id, chave, agora()]);
+  return true;
+}
+
+const fimDoPeriodo = p => p.length === 10 ? maisDias(p, 6) : p.length === 7 ? maisDias(`${maisMes(p, 1)}-01`, -1) : `${p}-12-31`;
+/* Falso quando o período já pode ter registros apagados: o relatório sairia incompleto. */
+export const periodoInteiro = (p, periodo) => { const corte = maisMes(mesAtual(), -MESES_GUARDA - 1); return (periodo.length === 4 ? periodo + '-01' : periodo.slice(0, 7)) > corte || (p.liberado_em ?? '9').slice(0, 7) > corte; };
+/* A administração manda de novo, quando quiser. Não conta como o envio automático, que é o que libera a limpeza. */
+export async function reenviar(p, cli, periodo, { chave, usuarioId, para }) {
+  for (const m of await montarEnvio(p, cli, periodo)) if (await mandar({ chave: `${chave}-${m.parte}`, usuarioId, clienteId: cli.id, tipo: 'relatorio', para, assunto: m.assunto, texto: m.texto, anexos: m.anexos }) !== 'enviado') return false;
   return true;
 }
 

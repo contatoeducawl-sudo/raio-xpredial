@@ -8,6 +8,7 @@
   "scripts": {
     "start": "node servidor/index.mjs",
     "test": "node testes/integracao.mjs",
+    "test:emails": "node testes/emails.mjs",
     "test:seguranca": "node testes/seguranca.mjs"
   },
   "engines": { "node": ">=20" },

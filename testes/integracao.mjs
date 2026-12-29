@@ -316,7 +316,7 @@ try {
     recusar = true; await rotina(); recusar = false; assert.equal(await conta('predios', cid), 1); assert.equal((await db.query('SELECT COUNT(*) AS n FROM emails WHERE cliente_id = ?', [cid]))[0][0].n, 0);
     // o aviso sai para o cliente e para a dona, uma vez só, e ainda faltam 10 dias
     await db.query('UPDATE clientes SET fim_em = CURDATE() - INTERVAL 200 DAY WHERE id = ?', [cid]); await rotina(); await rotina();
-    assert.deepEqual(cartas.slice(antes).map(c => c.para).sort(), ['dona@exemplo.com', 'fim@exemplo.com']); assert.equal(await conta('predios', cid), 1);
+    assert.deepEqual(cartas.slice(antes).map(c => c.para).sort(), ['dona@exemplo.com', 'fim@exemplo.com', 'fim@exemplo.com']); assert.equal(cartas.slice(antes).filter(c => /Subject: Sua assinatura do Raio-X Predial foi cancelada/.test(c.corpo)).length, 1); assert.equal(await conta('predios', cid), 1);
     const t = (await dona.get('/api/estado')).clientes.find(c => c.id === cid), hj = new Date(Date.now() + 10 * 864e5).toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' }); assert.equal(t.exclui, hj); assert.equal(t.copia, '');
     assert.equal((await p.post(`/api/admin/clientes/${cid}/copia`)).st, 403); assert.equal((await dona.post(`/api/admin/clientes/${cid}/copia`)).st, 200); assert.equal((await dona.post(`/api/admin/clientes/${vid}/copia`)).st, 409);
     assert.ok((await dona.get('/api/estado')).clientes.find(c => c.id === cid).copia); assert.equal((await p.get(`/api/predios/${e.predios[0].id}?copia=1`)).st, 200);
