@@ -26,11 +26,11 @@ const ENV = { PORT: String(PORTA), SITE_URL: 'https://raio-xpredial.com.br', COB
 const CORREIO = { EMAIL_HOST: '127.0.0.1', EMAIL_PORTA: String(PS), EMAIL_REMETENTE: 'suporte@exemplo.com' };
 
 /* servidor de e-mail: guarda o que chega, já decodificado */
-const cartas = []; let recusar = false;
+const cartas = []; let recusar = false, demora = 0;
 const decodificar = s => Buffer.from(s.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))), 'latin1').toString();
 const smtp = net.createServer(s => { let dados = false, buf = '', m; s.on('error', () => {}); s.write('220 teste\r\n');
   s.on('data', d => { buf += d.toString('latin1'); for (let i; (i = buf.indexOf('\r\n')) >= 0;) { const l = buf.slice(0, i); buf = buf.slice(i + 2);
-    if (dados) { if (l === '.') { dados = false; m.texto = decodificar(m.cru); cartas.push(m); s.write('250 ok\r\n'); } else m.cru += l + '\n'; continue; }
+    if (dados) { if (l === '.') { dados = false; m.texto = decodificar(m.cru); cartas.push(m); setTimeout(() => s.write('250 ok\r\n'), demora); } else m.cru += l + '\n'; continue; }
     if (/^RCPT/i.test(l)) { if (recusar) { s.write('550 nao\r\n'); continue; } m = { para: /<(.*)>/.exec(l)[1], cru: '' }; }
     if (/^DATA/i.test(l)) { dados = true; s.write('354 ok\r\n'); } else s.write(/^QUIT/i.test(l) ? '221 ok\r\n' : '250 ok\r\n'); } }); });
 await new Promise(r => smtp.listen(PS, '127.0.0.1', r));
@@ -105,6 +105,10 @@ try {
     await db.query("UPDATE pedidos SET vencimento = ?, atraso_desde = ?, situacao = 'atrasada' WHERE referencia = ?", [dia(-2), dia(-2), a.referencia]); assert.equal(await modelo('fatura'), undefined); assert.match((await modelo('atraso')).assunto, /Pagamento não recebido/);
     await rotina(); await rotina(); l = de('ana@exemplo.com').slice(n); assert.equal(l.length, 2); assert.match(l[1].texto, /Ainda não recebemos/); assert.match(l[1].texto, new RegExp(link));
     const nb = de('beto@exemplo.com').length; await db.query("UPDATE pedidos SET nota_fiscal = 'https://nota.exemplo.com/1' WHERE referencia = ?", [b.referencia]); await rotina(); await rotina(); assert.deepEqual(de('beto@exemplo.com').slice(nb).map(k => /https:\/\/nota\.exemplo\.com\/1/.test(k.texto)), [true]);
+  });
+  await teste('dois processos ao mesmo tempo: cada aviso sai uma vez só', async () => {
+    await db.query("UPDATE pedidos SET vencimento = ?, atraso_desde = NULL, situacao = 'teste' WHERE referencia = ?", [dia(2), a.referencia]);
+    const n = de('ana@exemplo.com').length; demora = 1200; await Promise.all([rotina(), rotina(), rotina()]); demora = 0; assert.equal(de('ana@exemplo.com').length - n, 1);
   });
   await teste('cancelamento: confirma uma vez, e o contrato não fica guardado na lista', async () => {
     const n = de('beto@exemplo.com').length; await beto.post(`/api/assinatura/${b.referencia}/cancelar`); await ate(() => de('beto@exemplo.com').length > n); await rotina(); await espera(300);

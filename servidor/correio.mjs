@@ -17,7 +17,7 @@ export async function conferirCorreio() {
   catch (e) { console.error('E-mail: o servidor de envio não aceitou a entrada.', e.code ?? '', e.responseCode ?? ''); }
 }
 
-export const enviadoEm = async (clienteId, chave) => (await uma('SELECT enviado_em FROM emails WHERE cliente_id = ? AND chave = ?', [clienteId, chave]))?.enviado_em ?? null;
+export const enviadoEm = async (clienteId, chave, con = pool) => (await uma('SELECT enviado_em FROM emails WHERE cliente_id = ? AND chave = ?', [clienteId, chave], con))?.enviado_em ?? null;
 const escapar = t => String(t).replace(/[&<>"']/g, x => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[x]);
 /* A mesma mensagem com a cara do site. Uma linha só com "Rótulo: https://..." vira botão; os outros endereços viram links. */
 export function comoHtml(texto) {
@@ -38,26 +38,28 @@ async function despachar(para, assunto, texto, { anexos = [], simples = false } 
   await (await abrir()).sendMail({ from: { name: 'Raio-X Predial', address: c.de }, to: { name: '', address: para }, subject: assunto, text: `${texto}\n\nRaio-X Predial\n${config.site}`, ...(simples ? {} : { html: comoHtml(texto) }), ...(anexos.length ? { attachments: anexos } : {}) });
 }
 const tipoDaChave = k => /^RXP-/.test(k) ? 'atraso' : k.startsWith('dona-') ? 'fim' : k.split(':')[0];
-const emCurso = new Set();
 /* Responde true só quando este aviso já foi aceito pelo servidor de e-mail, agora ou antes. */
 export async function avisar(clienteId, chave, para, assunto, texto, anexos = []) {
   if (!ligado() || !para) return false;
-  const unica = clienteId + '|' + chave;
-  if (emCurso.has(unica)) return false;
-  emCurso.add(unica);
+  /* A hospedagem liga mais de um processo do site, e todos rodam as rotinas. A trava fica no banco: quem chega depois espera e vê que já saiu.
+     Se um processo cair, a trava cai com a conexão dele. */
+  const unica = createHash('sha256').update(clienteId + '|' + chave).digest('hex'), con = await pool.getConnection();
+  let trava = false;
   try {
-    if (await enviadoEm(clienteId, chave)) return true;
+    trava = (await uma('SELECT GET_LOCK(?, 90) AS ok', [unica], con)).ok === 1;
+    if (await enviadoEm(clienteId, chave, con)) return true;
+    if (!trava) return false;
     /* O contrato vai inteiro, com o CPF ou CNPJ: o texto dele não fica guardado. */
     const contrato = chave.startsWith('contrato:');
     let foi = true;
     try { await despachar(para, assunto, texto, { anexos, simples: contrato }); }
     catch (e) { foi = false; console.error('e-mail não enviado', chave, e.code ?? e.message); }
-    if (foi) await pool.query('INSERT IGNORE INTO emails (cliente_id, chave, enviado_em) VALUES (?,?,?)', [clienteId, chave, agora()]);
+    if (foi) await con.query('INSERT IGNORE INTO emails (cliente_id, chave, enviado_em) VALUES (?,?,?)', [clienteId, chave, agora()]);
     /* Uma linha por aviso: se falhar e depois sair, a mesma linha muda de situação. */
-    await pool.query('INSERT INTO mensagens (id, em, cliente_id, tipo, para, assunto, texto, anexos, st) VALUES (?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE em = VALUES(em), para = VALUES(para), assunto = VALUES(assunto), texto = VALUES(texto), st = VALUES(st)',
-      [createHash('sha256').update(unica).digest('hex'), agora(), clienteId, tipoDaChave(chave), para, assunto.slice(0, 300), contrato ? '' : texto, anexos.length, foi ? 'enviado' : 'falhou']).catch(e => console.error('registro do e-mail', e.message));
+    await con.query('INSERT INTO mensagens (id, em, cliente_id, tipo, para, assunto, texto, anexos, st) VALUES (?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE em = VALUES(em), para = VALUES(para), assunto = VALUES(assunto), texto = VALUES(texto), st = VALUES(st)',
+      [unica, agora(), clienteId, tipoDaChave(chave), para, assunto.slice(0, 300), contrato ? '' : texto, anexos.length, foi ? 'enviado' : 'falhou']).catch(e => console.error('registro do e-mail', e.message));
     return foi;
-  } finally { emCurso.delete(unica); }
+  } finally { if (trava) await con.query('SELECT RELEASE_LOCK(?)', [unica]).then(() => con.release(), () => con.destroy()); else con.release(); }
 }
 /* E-mail mandado pela administração. A chave vem da tela e impede que dois cliques mandem duas vezes. Responde a situação. */
 export async function mandar({ chave, usuarioId, clienteId = null, tipo, para, assunto, texto, anexos = [] }) {
