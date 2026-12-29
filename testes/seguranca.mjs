@@ -123,6 +123,14 @@ await teste('a página só aceita os próprios scripts (CSP por impressão digit
   for (const h of ['strict-transport-security', 'x-content-type-options', 'x-frame-options', 'referrer-policy', 'permissions-policy', 'cross-origin-opener-policy']) assert.ok(r.cab.get(h), h);
   assert.ok(/__Host-rx=.*HttpOnly.*SameSite=Lax.*Secure/.test(dona.biscoito));
 });
+await teste('a página sai sem os comentários do código, com aviso de direitos, e os copiadores de site são recusados', async () => {
+  const x = new Pessoa(), r = await x.get('/'), codigo = [...r.texto.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('');
+  assert.ok(!saida.includes('sem enxugar'), saida); assert.ok(codigo.length > 3e5 && !codigo.includes('/* estado e gravação') && !codigo.includes('const cobAb=')); assert.match(r.texto, /Cópia e reprodução proibidas/);
+  assert.match(codigo, /location\.replace\("https:\/\/"\+/);
+  for (const ua of ['Mozilla/4.5 (compatible; HTTrack 3.0x; Windows 98)', 'Wget/1.21', 'Scrapy/2.11', 'GPTBot/1.2']) assert.equal((await x.get('/', { 'User-Agent': ua })).st, 403, ua);
+  for (const ua of ['Mozilla/5.0 (compatible; Googlebot/2.1)', 'WhatsApp/2.23', 'facebookexternalhit/1.1', 'Mozilla/5.0 (iPhone)']) assert.equal((await x.get('/', { 'User-Agent': ua })).st, 200, ua);
+  assert.match((await x.get('/robots.txt')).texto, /Disallow: \/api\//); assert.match((await x.get('/api/estado')).cab.get('x-robots-tag'), /noindex/);
+});
 await teste('código do servidor, configuração e segredos não são entregues pelo site', async () => {
   const x = new Pessoa();
   for (const u of ['/servidor/index.mjs', '/servidor/config.mjs', '/package.json', '/.env', '/.git/config', '/testes/seguranca.mjs', '/README.md', '/img/%2e%2e/package.json', '/img/..%2fpackage.json', '/vendor/%2e%2e%2f%2e%2e%2fetc/passwd', '/api/arquivos/..%2f.segredo', '//', '/api/logo/.segredo']) {

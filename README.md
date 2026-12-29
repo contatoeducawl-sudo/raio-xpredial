@@ -51,6 +51,14 @@ A WL Central manda os avisos para `POST /api/avisos-central`.
 - O servidor confere permissão em toda rota e o tipo de cada campo gravado. A página só executa os próprios scripts (CSP por impressão digital): não use `onclick=""` nem `<script>` montado em texto.
 - Nunca ponha senha, chave ou dado de cliente neste repositório: ele é público.
 
+## Cópias de segurança
+
+Todo dia o servidor grava o banco inteiro em `PASTA_ARQUIVOS/copias` (`servidor/copias.mjs`), lê a cópia de volta para conferir e guarda por 30 dias. Em "Cópias de segurança", a administração geral baixa a cópia (sem senhas), baixa as fotos de cada mês e devolve um prédio ao estado de um dia anterior. As cópias ficam no mesmo servidor do site: é preciso baixar uma por mês e guardar fora.
+
+Banco perdido: crie um banco vazio, configure as variáveis e rode `npm run devolver-copia -- caminho/da/copia.jsonl.gz`. Se a cópia for uma das baixadas pela tela, as senhas não vêm: use `ADMIN_REDEFINIR` para entrar e crie senhas novas para as pessoas.
+
+A página é enxugada ao ligar (sem comentários, nomes internos trocados) e, aberta em outro domínio, leva ao site verdadeiro. Se o endereço do site mudar, mude `SITE_URL`.
+
 ## Testes
 
-Com um MySQL ou MariaDB local: `DB_USER=... DB_SENHA=... npm test`. `npm run test:emails` confere a tela "E-mails" e os avisos de cobrança (banco `raiox_teste_email`); os três testes podem rodar ao mesmo tempo. O banco `raiox_teste` é apagado e recriado a cada vez. `npm run test:seguranca` tenta invadir uma cópia local (banco `raiox_teste_seg`); nunca aponte para o endereço real.
+Com um MySQL ou MariaDB local: `DB_USER=... DB_SENHA=... npm test`. `npm run test:copias` confere as cópias de segurança (bancos `raiox_teste_cop` e `raiox_teste_cop2`). `npm run test:emails` confere a tela "E-mails" e os avisos de cobrança (banco `raiox_teste_email`); os quatro testes podem rodar ao mesmo tempo. O banco `raiox_teste` é apagado e recriado a cada vez. `npm run test:seguranca` tenta invadir uma cópia local (banco `raiox_teste_seg`); nunca aponte para o endereço real.

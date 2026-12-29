@@ -1,8 +1,9 @@
 /* Servidor do Raio-X Predial: site, login, dados dos prédios, assinatura e Financeiro. */
 import http from 'node:http';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
 import { gzipSync } from 'node:zlib';
 import { config, conferirConfig, RAIZ } from './config.mjs';
 import { agora, criarTabelas, hoje, linhas, pool, registrar, transacao, uma } from './banco.mjs';
@@ -14,6 +15,7 @@ import { arquivoDe, gerar, nomeDoPeriodo, periodoInteiro, reenviar, rotinaDeRela
 import { avisar, conferirCorreio, mandar, mandarTeste, ligado as emailLigado } from './correio.mjs';
 import { DESCONTO_DEMAIS, DIAS_TESTE, FAIXAS, montarCarrinho } from './produtos.mjs';
 import { dadosIniciais, gravarAlteracoes, gravarTorres, lerJson, lerTorres, montarPredio, paraZelador, retratoPublico } from './predios.mjs';
+import { devolverPredio, DIAS_COPIA, fotosDoMes, listarCopias, mesesDeFotos, paraBaixar, prediosDaCopia, rotinaDeCopias } from './copias.mjs';
 import { guardarArquivo, lerArquivo, prepararPasta } from './arquivos.mjs';
 
 const FUNCOES = { sindico: 'sindico', subsindico: 'sindico', conselheiro: 'sindico', administradora: 'sindico', zelador: 'zelador', auxiliar: 'zelador' };
@@ -40,6 +42,19 @@ async function lerCorpo(req, max) {
 
 /* ---------- site ---------- */
 let pagina = '', termos = '', contrato = '';
+/* O visitante recebe o código sem comentários e com os nomes internos trocados por letras. Não impede a cópia, mas a deixa sem serventia para quem quiser continuar o programa.
+   Se algo der errado aqui, vai a página original: o site nunca deixa de abrir por isso. */
+async function enxugarPagina(t) {
+  try {
+    const { minify } = await import('terser'), partes = t.split(/(<script>[\s\S]*?<\/script>)/);
+    for (let i = 1; i < partes.length; i += 2) {
+      const { code } = await minify(partes[i].slice(8, -9), { compress: false, mangle: true, format: { comments: false, inline_script: true } });
+      if (!code) throw new Error('vazio');
+      partes[i] = `<script>${code}</script>`;
+    }
+    return partes.map((x, i) => i % 2 ? x : x.replace(/<!--(?!\[)[\s\S]*?-->/g, '').replace(/<style>[\s\S]*?<\/style>/g, s => s.replace(/\/\*[\s\S]*?\*\//g, ''))).join('');
+  } catch (e) { console.error('página sem enxugar:', e.message); return t; }
+}
 async function prepararPagina() {
   const t = await readFile(path.join(RAIZ, 'index.html'), 'utf8');
   const i = t.indexOf("termos:['"), f = t.indexOf('`]', i);
@@ -47,13 +62,19 @@ async function prepararPagina() {
   termos = t.slice(i, f).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   contrato = /const CONTRATO=`([^`]+)`/.exec(t)?.[1].replace(/\r\n?/g, '\n') ?? '';
   if (contrato.length < 5000) throw new Error('Contrato de adesão não encontrado no index.html');
-  const cfg = { cobranca: cobranca.aberta() ? 'central' : 'fechada', dias_teste: DIAS_TESTE, faixas: FAIXAS.map(x => [Number.isFinite(x.ate) ? x.ate : 1e9, x.valor, x.rotulo]), desconto: DESCONTO_DEMAIS };
-  CSP = montarCSP([...t.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => createHash('sha256').update(m[1].replace(/\r\n?/g, '\n')).digest('base64')));
-  pagina = t.replace('<head>', `<head>\n<meta name="rx-servidor" content="${JSON.stringify(cfg).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">`);
+  const cfg = { cobranca: cobranca.aberta() ? 'central' : 'fechada', dias_teste: DIAS_TESTE, faixas: FAIXAS.map(x => [Number.isFinite(x.ate) ? x.ate : 1e9, x.valor, x.rotulo]), desconto: DESCONTO_DEMAIS, casa: new URL(config.site).hostname };
+  const t2 = await enxugarPagina(t);
+  CSP = montarCSP([...t2.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => createHash('sha256').update(m[1].replace(/\r\n?/g, '\n')).digest('base64')));
+  pagina = t2.replace('<head>', `<!-- Raio-X Predial. Software, textos e catálogo de WL Educação, Tecnologia e Inovação Ltda. Todos os direitos reservados. Cópia e reprodução proibidas (Leis 9.609/98 e 9.610/98). -->\n<head>\n<meta name="rx-servidor" content="${JSON.stringify(cfg).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">`);
 }
 const MIMES = { '.jpg': 'image/jpeg', '.png': 'image/png', '.js': 'text/javascript; charset=utf-8' };
+/* Programas que baixam sites inteiros e robôs que levam o conteúdo para treinar inteligência artificial. Quem se disfarça passa; os que se identificam ficam de fora. Buscadores e a prévia do link seguem liberados. */
+const COPIADORES = /httrack|webcopier|webcopy|sitesucker|teleport|webzip|webreaper|offline explorer|web ?downloader|webstripper|wget|scrapy|gptbot|claudebot|ccbot|bytespider|amazonbot|google-extended|perplexitybot|meta-externalagent|omgili|diffbot|imagesiftbot/i;
+const ROBOS = `User-agent: *\nDisallow: /api/\nDisallow: /vendor/\n\n${['HTTrack', 'WebCopier', 'SiteSucker', 'Teleport', 'WebZIP', 'Wget', 'Scrapy', 'GPTBot', 'ClaudeBot', 'CCBot', 'Bytespider', 'Amazonbot', 'Google-Extended', 'Applebot-Extended', 'PerplexityBot', 'meta-externalagent', 'Diffbot'].map(r => 'User-agent: ' + r).join('\n')}\nDisallow: /\n`;
 async function estatico(req, res, url) {
   const p = url.pathname;
+  if (p === '/robots.txt') return enviar(req, res, 200, ROBOS, 'text/plain; charset=utf-8', { 'Cache-Control': 'public, max-age=86400' });
+  if (COPIADORES.test(req.headers['user-agent'] ?? '')) return enviar(req, res, 403, 'A cópia deste site não é autorizada.', 'text/plain; charset=utf-8');
   if (p === '/' || p === '/index.html') return enviar(req, res, 200, pagina, 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache' });
   if (p === '/exemplo-relatorio-assembleia.pdf') return enviar(req, res, 200, await readFile(path.join(RAIZ, p)), 'application/pdf', { 'Cache-Control': 'public, max-age=86400' });
   if (p === '/obrigado') { res.writeHead(302, { Location: '/#obrigado', 'Cache-Control': 'no-store' }); return res.end(); }
@@ -194,6 +215,18 @@ rota('GET', '/api/condomino/:tk', async ({ q }) => {
   return retratoPublico(p);
 }, pub);
 
+/* E-mail para o dono da conta quando algo sensível acontece nela. Nunca segura nem derruba a entrada. */
+const quando = () => new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
+const alertar = (u, chave, assunto, texto) => { if (u.email && emailLigado()) avisar(u.cliente_id ?? 'seguranca', 'acesso:' + createHash('sha256').update(u.id + chave).digest('hex').slice(0, 40), u.email, assunto, `${texto}\n\nSe foi você, não precisa fazer nada. Se não foi, troque a sua senha agora, em "Segurança", no topo da plataforma, e responda a este e-mail.`).catch(e => console.error('aviso de segurança', e.message)); };
+/* O endereço muda dentro da mesma internet; o começo dele, não. */
+const redeDe = ip => { const v4 = /(\d+\.\d+\.\d+)\.\d+$/.exec(ip); return v4 ? v4[1] + '.' : ip.split(':').slice(0, 3).join(':') + ':'; };
+async function entradaNova(u, ip, req) {
+  if (u.perfil !== 'admin' || !ip) return;
+  const antes = await uma("SELECT COUNT(*) AS n, COALESCE(SUM(ip LIKE ?), 0) AS daqui FROM registros WHERE usuario_id = ? AND acao = 'Entrou no sistema'", [redeDe(ip).replace(/[%_\\]/g, '') + '%', u.id]);
+  if (!antes.n || Number(antes.daqui)) return;
+  alertar(u, 'rede:' + redeDe(ip) + hoje(), 'Nova entrada na administração do Raio-X Predial', `A conta da administração foi aberta em ${quando()} por uma internet que ainda não tinha sido usada.\n\nEndereço: ${ip}\nAparelho: ${txt(req.headers['user-agent'], 160) || 'não informado'}`);
+}
+
 /* entrada */
 rota('POST', '/api/entrada/predio', async ({ b, req }) => {
   limitar('cod:' + ipDe(req), 30, 15); limitar('cod', 3000, 15);
@@ -222,6 +255,7 @@ rota('POST', '/api/entrar', async ({ b, req, res }) => {
   zerarLimite(alvo);
   if (senhaAntiga(u.senha)) await pool.query('UPDATE usuarios SET senha = ? WHERE id = ?', [await embaralharSenha(b.senha), u.id]);
   await abrirSessao(u.id, res);
+  await entradaNova(u, ip, req).catch(e => console.error('entrada nova', e.message));
   await registrar(u, 'Entrou no sistema', null, pool, ip);
   return { ok: true };
 }, pub);
@@ -233,6 +267,7 @@ rota('POST', '/api/minha-senha', async ({ u, b, res }) => {
   await pool.query('DELETE FROM sessoes WHERE usuario_id = ?', [u.id]);
   await abrirSessao(u.id, res);
   await registrar(u, 'Trocou a própria senha');
+  alertar(u, 'senha:' + Date.now(), 'Sua senha do Raio-X Predial foi trocada', `A senha da sua conta foi trocada em ${quando()}.`);
   return { ok: true };
 });
 
@@ -263,6 +298,7 @@ rota('POST', '/api/minha-verificacao/desligar', async ({ u, b }) => {
   if (!await conferirSenha(b.senha, u.senha) || !await conferirSegundaEtapa(u, b.verificacao)) throw new Recusa('A senha ou o número não confere.', 403);
   await pool.query(`UPDATE usuarios SET ${SEM_DUAS_ETAPAS} WHERE id = ?`, [u.id]);
   await registrar(u, 'Desligou a verificação em duas etapas');
+  alertar(u, 'duas:' + Date.now(), 'A verificação em duas etapas foi desligada', `A verificação em duas etapas da sua conta foi desligada em ${quando()}.`);
   return { ok: true };
 });
 
@@ -604,6 +640,40 @@ rota('GET', '/api/admin/seguranca', async ({ u, req }) => {
   return { duas: !!u.duas_etapas, recusadas: t.n, ip: ipDe(req) };
 });
 
+/* cópias de segurança: só a administração, e tudo o que sai ou muda pede a senha de novo */
+async function confirmarSenha(u, senha) {
+  soAdmin(u); limitar('copia-senha:' + u.id, 8, 15);
+  if (!await conferirSenha(senha, u.senha)) throw new Recusa('A senha não confere.', 403);
+  zerarLimite('copia-senha:' + u.id);
+}
+const arquivoDaCopia = x => txt(x, 40) + '.jsonl.gz';
+/* Senha confirmada vira um endereço que vale 5 minutos, só para esta conta e só para este arquivo. O navegador baixa direto para o disco. */
+const selo = (u, tipo, qual, ate) => createHmac('sha256', config.segredoSite).update(['copia', u.id, tipo, qual, ate].join('|')).digest('hex');
+rota('GET', '/api/admin/copias', async ({ u }) => {
+  soAdmin(u); const l = await listarCopias();
+  return { dias: DIAS_COPIA, copias: l.map(x => ({ ...x, nome: x.nome.replace('.jsonl.gz', '') })), fotos: await mesesDeFotos() };
+});
+rota('GET', '/api/admin/copias/:nome/predios', async ({ u, q }) => { soAdmin(u); limitar('copia:' + u.id, 60, 10); return prediosDaCopia(arquivoDaCopia(q.nome)); });
+rota('POST', '/api/admin/copias/baixar', async ({ u, b }) => {
+  await confirmarSenha(u, b.senha);
+  const tipo = b.tipo === 'fotos' ? 'fotos' : 'dados', qual = txt(b.qual, 40), ate = Date.now() + 3e5;
+  if (!/^[\w-]{1,40}$/.test(qual)) throw new Recusa('Escolha o que baixar.');
+  await registrar(u, tipo === 'fotos' ? `Baixou as fotos e documentos de ${qual}` : `Baixou a cópia de segurança ${qual}`);
+  return { url: `api/admin/copias/${tipo}/${qual}?ate=${ate}&selo=${selo(u, tipo, qual, ate)}` };
+});
+rota('GET', '/api/admin/copias/:tipo/:qual', async ({ u, q, url, res }) => {
+  soAdmin(u);
+  const ate = Number(url.searchParams.get('ate')), a = Buffer.from(selo(u, q.tipo, q.qual, ate)), b = Buffer.from(url.searchParams.get('selo') ?? '');
+  if (!(ate > Date.now()) || a.length !== b.length || !timingSafeEqual(a, b)) throw new Recusa('Este endereço venceu. Peça a cópia de novo.', 403);
+  const s = q.tipo === 'fotos' ? await fotosDoMes(q.qual) : await paraBaixar(arquivoDaCopia(q.qual));
+  res.writeHead(200, { 'Content-Type': q.tipo === 'fotos' ? 'application/x-tar' : 'application/gzip', 'Cache-Control': 'private, no-store', 'Content-Disposition': `attachment; filename="raio-x-${q.tipo}-${q.qual}.${q.tipo === 'fotos' ? 'tar' : 'jsonl.gz'}"` });
+  await pipeline(s, res).catch(e => { if (e.code !== 'ERR_STREAM_PREMATURE_CLOSE') throw e; });
+});
+rota('POST', '/api/admin/copias/devolver', async ({ u, b }) => {
+  await confirmarSenha(u, b.senha); const p = await predioDe(u, b.predio);
+  await devolverPredio(u, arquivoDaCopia(b.nome), p.id); return { ok: true };
+});
+
 /* ---------- atendimento ---------- */
 const mesmaOrigem = req => { const o = req.headers.origin; if (req.headers['sec-fetch-site'] === 'cross-site') return false; if (!o) return true; try { return new URL(o).host === req.headers.host || o === config.site; } catch { return false; } };
 async function atender(req, res) {
@@ -611,6 +681,7 @@ async function atender(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin'); res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()'); res.setHeader('Cross-Origin-Opener-Policy', 'same-origin'); res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader('Content-Security-Policy', CSP); if (config.site.startsWith('https:')) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  if (url.pathname.startsWith('/api/')) res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
   /* Avisos da central: sem login, porque quem protege é a assinatura. O corpo é lido cru. */
   if (url.pathname === '/api/avisos-central') {
     if (req.method !== 'POST') return enviar(req, res, 405, '', 'text/plain');
@@ -676,5 +747,7 @@ const diaria = () => cobranca.conferenciaDiaria().then(cobranca.acertarCortesias
 /* O endereço de quem entrou fica 6 meses (Marco Civil da Internet, art. 15) e depois é apagado. */
 const limpeza = () => Promise.all([pool.query('UPDATE registros SET ip = NULL WHERE ip IS NOT NULL AND em < ?', [agora(-183 * 864e5)]), pool.query('DELETE FROM sessoes WHERE expira_em < ?', [agora()]), pool.query('DELETE FROM mensagens WHERE em < ?', [agora(-365 * 864e5)])]).catch(e => console.error('limpeza', e.message));
 setInterval(limpeza, 6 * 36e5).unref(); setTimeout(limpeza, 20e3).unref();
+const copiar = () => rotinaDeCopias().catch(e => console.error('CÓPIA DE SEGURANÇA NÃO FEITA:', e.message));
+setInterval(copiar, 36e5).unref(); setTimeout(copiar, 5e3).unref();
 setInterval(diaria, 36e5).unref(); setTimeout(diaria, 15e3).unref();
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { servidor.close(() => pool.end().finally(() => process.exit(0))); servidor.closeIdleConnections(); setTimeout(() => process.exit(0), 5000).unref(); });

@@ -66,6 +66,14 @@ try {
   const [ana, a] = await assinar('ana@exemplo.com'), [beto, b] = await assinar('beto@exemplo.com'); // Beto usa o mesmo CNPJ: sem teste grátis
   const cid = async p => (await p.get('/api/estado')).r.sess.cid, ida = await cid(ana), idb = await cid(beto), pid = (await ana.get('/api/estado')).r.predios[0].id;
 
+  await teste('entrada da administração por uma internet nova avisa a dona, uma vez; a de sempre, não', async () => {
+    const entrar = ip => fetch(SITE + '/api/entrar', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip }, body: JSON.stringify({ perfil: 'admin', email: 'dona@exemplo.com', senha: 'Varanda90417' }) });
+    const avisos = () => de('dona@exemplo.com').filter(c => /ainda não tinha sido usada/.test(c.texto)).length;
+    await db.query("UPDATE registros SET ip = '198.51.100.7' WHERE acao = 'Entrou no sistema'"); const n = avisos();
+    assert.equal((await entrar('198.51.100.99')).status, 200); await espera(500); assert.equal(avisos(), n);
+    assert.equal((await entrar('203.0.113.5')).status, 200); await ate(() => avisos() === n + 1); assert.match(de('dona@exemplo.com').at(-1).texto, /203\.0\.113\.5/);
+    assert.equal((await entrar('203.0.113.6')).status, 200); await espera(500); assert.equal(avisos(), n + 1);
+  });
   await teste('só a administração geral entra', async () => {
     for (const [p, st] of [[ana, 403], [new Pessoa(), 401]]) { assert.equal((await p.get('/api/admin/emails')).st, st); assert.equal((await p.get('/api/admin/emails/x')).st, st); assert.equal((await p.post('/api/admin/emails', carta())).st, st); assert.equal((await p.post('/api/admin/emails/relatorio', { chave: chave(), predio: pid, periodo: dia(0).slice(0, 7) })).st, st); }
     assert.equal(de('fulano@exemplo.com').length, 0);
