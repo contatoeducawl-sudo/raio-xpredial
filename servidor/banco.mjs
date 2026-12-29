@@ -51,6 +51,10 @@ const TABELAS = [
     acao VARCHAR(300) NOT NULL, INDEX (em), INDEX (predio_id))`,
   /* E-mails automáticos já enviados: a chave impede o mesmo aviso de sair duas vezes. */
   `CREATE TABLE IF NOT EXISTS emails (cliente_id VARCHAR(32) NOT NULL, chave VARCHAR(80) NOT NULL, enviado_em DATETIME NOT NULL, PRIMARY KEY (cliente_id, chave))`,
+  /* Tudo o que saiu (ou falhou) por e-mail, para a tela "E-mails" da administração. Fica 12 meses. */
+  `CREATE TABLE IF NOT EXISTS mensagens (
+    id VARCHAR(64) PRIMARY KEY, em DATETIME NOT NULL, cliente_id VARCHAR(32) NULL, usuario_id VARCHAR(32) NULL, tipo VARCHAR(20) NOT NULL, para VARCHAR(200) NOT NULL,
+    assunto VARCHAR(300) NOT NULL, texto MEDIUMTEXT NOT NULL, anexos INT NOT NULL DEFAULT 0, st VARCHAR(10) NOT NULL, INDEX (em), INDEX (cliente_id))`,
   `CREATE TABLE IF NOT EXISTS ajustes (nome VARCHAR(40) PRIMARY KEY, valor VARCHAR(200) NOT NULL)`
 ];
 

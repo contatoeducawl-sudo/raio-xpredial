@@ -21,6 +21,7 @@ Plataforma de manutenção predial: site, painel da administração e app do zel
 | `PASTA_ARQUIVOS` | pasta das fotos e PDFs, fora da pasta do site (padrão: `raiox-arquivos` na pasta pessoal da conta) |
 | `COBRANCA` | `fechada` (padrão, mostra "Em breve") ou `central` (vendas abertas) |
 | `EMAIL_HOST`, `EMAIL_PORTA`, `EMAIL_USUARIO`, `EMAIL_SENHA`, `EMAIL_REMETENTE` | envio dos e-mails automáticos (porta padrão: 465). Sem eles, nenhum e-mail sai e nenhum dado é excluído |
+| `EMAIL_TESTE` | opcional: ao ligar, o site manda uma mensagem de teste para este endereço, uma vez só por endereço |
 | `CENTRAL_URL`, `CENTRAL_CHAVE`, `CENTRAL_SEGREDO` | ligação com a WL Central |
 
 ## Cortesias e descontos
@@ -52,4 +53,4 @@ A WL Central manda os avisos para `POST /api/avisos-central`.
 
 ## Testes
 
-Com um MySQL ou MariaDB local: `DB_USER=... DB_SENHA=... npm test`. O banco `raiox_teste` é apagado e recriado a cada vez. `npm run test:seguranca` tenta invadir uma cópia local (banco `raiox_teste_seg`); nunca aponte para o endereço real.
+Com um MySQL ou MariaDB local: `DB_USER=... DB_SENHA=... npm test`. `npm run test:emails` confere a tela "E-mails" e os avisos de cobrança (banco `raiox_teste_email`); os três testes podem rodar ao mesmo tempo. O banco `raiox_teste` é apagado e recriado a cada vez. `npm run test:seguranca` tenta invadir uma cópia local (banco `raiox_teste_seg`); nunca aponte para o endereço real.
