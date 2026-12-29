@@ -357,6 +357,9 @@ try {
     const copia = cartas.filter(c => c.para === 'copia@exemplo.com'); assert.equal(copia.length, 1);
     const cab = copia[0].corpo, corpo = /base64/i.test(cab) ? Buffer.from(cab.split('\n\n').slice(1).join(''), 'base64').toString() : Buffer.from(cab.replace(/=\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))), 'latin1').toString();
     assert.match(corpo, /QUADRO-RESUMO/); assert.match(corpo, /14\.1\. Fica eleito o foro da comarca de São Paulo/); assert.doesNotMatch(corpo, /\*\*[A-Z]/); // sem marcas de negrito (o CPF vai mascarado, com asteriscos)
+    // EMAIL_TESTE: uma mensagem só, mesmo religando o site
+    for (let i = 0; i < 2; i++) { await desligar(site); await ligarSite('central', { EMAIL_HOST: '127.0.0.1', EMAIL_PORTA: '2599', EMAIL_REMETENTE: 'avisos@exemplo.com', EMAIL_TESTE: 'provador@exemplo.com' }); await espera(800); }
+    assert.equal(cartas.filter(c => c.para === 'provador@exemplo.com').length, 1);
     await desligar(site); await ligarSite();
     smtp.close();
   });
