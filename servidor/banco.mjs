@@ -55,6 +55,9 @@ const TABELAS = [
   `CREATE TABLE IF NOT EXISTS mensagens (
     id VARCHAR(64) PRIMARY KEY, em DATETIME NOT NULL, cliente_id VARCHAR(32) NULL, usuario_id VARCHAR(32) NULL, tipo VARCHAR(20) NOT NULL, para VARCHAR(200) NOT NULL,
     assunto VARCHAR(300) NOT NULL, texto MEDIUMTEXT NOT NULL, anexos INT NOT NULL DEFAULT 0, st VARCHAR(10) NOT NULL, INDEX (em), INDEX (cliente_id))`,
+  /* Código de entrada por e-mail: só o resumo, um por pessoa. */
+  `CREATE TABLE IF NOT EXISTS codigos_entrada (
+    usuario_id VARCHAR(32) PRIMARY KEY, resumo VARCHAR(64) NOT NULL, expira_em DATETIME NOT NULL, tentativas INT NOT NULL DEFAULT 0, enviado_em DATETIME NOT NULL, janela_em DATETIME NOT NULL, envios INT NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS ajustes (nome VARCHAR(40) PRIMARY KEY, valor VARCHAR(200) NOT NULL)`
 ];
 

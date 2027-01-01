@@ -21,6 +21,7 @@ Plataforma de manutenção predial: site, painel da administração e app do zel
 | `PASTA_ARQUIVOS` | pasta das fotos e PDFs, fora da pasta do site (padrão: `raiox-arquivos` na pasta pessoal da conta) |
 | `COBRANCA` | `fechada` (padrão, mostra "Em breve") ou `central` (vendas abertas) |
 | `EMAIL_HOST`, `EMAIL_PORTA`, `EMAIL_USUARIO`, `EMAIL_SENHA`, `EMAIL_REMETENTE` | envio dos e-mails automáticos (porta padrão: 465). Sem eles, nenhum e-mail sai e nenhum dado é excluído |
+| `ENTRADA_EMAIL` | quem entra com e-mail digita um código recebido por e-mail. `desligada` é a saída de emergência, se o envio parar e ninguém conseguir entrar; apague a variável depois |
 | `EMAIL_TESTE` | opcional: ao ligar, o site manda uma mensagem de teste para este endereço, uma vez só por endereço |
 | `CENTRAL_URL`, `CENTRAL_CHAVE`, `CENTRAL_SEGREDO` | ligação com a WL Central |
 

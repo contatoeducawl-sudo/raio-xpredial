@@ -46,8 +46,8 @@ class Pessoa {
 const simular = async (acao, codigo) => (await fetch(`${CENTRAL}/_teste/${acao}`, { method: 'POST', headers: { Authorization: 'Bearer ' + CHAVE }, body: JSON.stringify({ codigo }) })).json();
 const chave = () => randomBytes(20).toString('hex'), dia = n => new Date(Date.now() + n * 864e5).toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' }), br = d => d.split('-').reverse().join('/');
 const rotina = () => new Promise((r, x) => { const p = spawn(process.execPath, ['--input-type=module', '-e', "const {rotinaDeEncerramento}=await import('./servidor/encerramento.mjs');await rotinaDeEncerramento();process.exit(0)"], { cwd: raiz, env: { PATH: process.env.PATH, ...ENV, ...CORREIO } }); p.stderr.on('data', d => { saida += d; }); p.on('exit', c => c ? x(new Error('rotina')) : r()); });
-async function assinar(email) {
-  const p = new Pessoa(), x = await p.post('/api/assinar', { chave: chave(), nome: 'Condomínio ' + email.split('@')[0], documento: '11222333000181', resp: 'Maria Souza', email, tel: '11999990000', senha: 'Janela48291', forma: 'UNDEFINED', torres: [{ id: 't1', nome: 'Torre A', unid: 90, pav: 10 }],
+async function assinar(email, p = new Pessoa()) {
+  const x = await p.post('/api/assinar', { chave: chave(), nome: 'Condomínio ' + email.split('@')[0], documento: '11222333000181', resp: 'Maria Souza', email, tel: '11999990000', senha: 'Janela48291', forma: 'UNDEFINED', torres: [{ id: 't1', nome: 'Torre A', unid: 90, pav: 10 }],
     predio: { nome: 'X', sistemas: [], plano: [], docs: [], check: ['Bombas'], extra: [], seq: 1 }, aceite: { cpf: '52998224725', ok: true, dia: 10, end: 'Rua Exemplo, 100, São Paulo/SP' } });
   assert.equal(x.st, 200, x.r.erro); return [p, x.r.assinatura];
 }
@@ -62,7 +62,8 @@ try {
   await teste('sem e-mail configurado, a tela avisa e nada sai', async () => {
     assert.equal((await lista()).ligado, false); const x = await dona.post('/api/admin/emails', carta()); assert.equal(x.st, 409); assert.match(x.r.erro, /desligado/);
   });
-  await new Promise(r => { site.on('exit', r); site.kill('SIGTERM'); }); site = await ligar('servidor/index.mjs', [], { ...ENV, ...CORREIO }, 'no ar na porta');
+  const religar = async (mais = {}) => { await new Promise(r => { site.on('exit', r); site.kill('SIGTERM'); }); site = await ligar('servidor/index.mjs', [], { ...ENV, ...CORREIO, ...mais }, 'no ar na porta'); };
+  await religar({ ENTRADA_EMAIL: 'desligada' });
   const [ana, a] = await assinar('ana@exemplo.com'), [beto, b] = await assinar('beto@exemplo.com'); // Beto usa o mesmo CNPJ: sem teste grátis
   const cid = async p => (await p.get('/api/estado')).r.sess.cid, ida = await cid(ana), idb = await cid(beto), pid = (await ana.get('/api/estado')).r.predios[0].id;
 
@@ -73,6 +74,37 @@ try {
     assert.equal((await entrar('198.51.100.99')).status, 200); await espera(500); assert.equal(avisos(), n);
     assert.equal((await entrar('203.0.113.5')).status, 200); await ate(() => avisos() === n + 1); assert.match(de('dona@exemplo.com').at(-1).texto, /203\.0\.113\.5/);
     assert.equal((await entrar('203.0.113.6')).status, 200); await espera(500); assert.equal(avisos(), n + 1);
+  });
+  await religar();
+  await teste('código por e-mail: senha certa não basta, o código vale uma vez, 5 erros o derrubam e quem erra a senha não recebe nada', async () => {
+    const E = 'dona@exemplo.com', cod = () => /código de entrada é (\d{6})/.exec(de(E).at(-1).texto)[1], n = () => de(E).length;
+    const entra = (b = {}) => new Pessoa().post('/api/entrar', { perfil: 'admin', email: E, senha: 'Varanda90417', ...b }), depois = s => db.query(`UPDATE codigos_entrada SET enviado_em = enviado_em - INTERVAL ${s} SECOND`);
+    let q = n(); assert.equal((await entra({ senha: 'Errada12345' })).st, 401); await espera(200); assert.equal(n(), q);
+    let x = await entra(); assert.equal(x.st, 401); assert.equal(x.r.email, true); assert.equal(x.r.para, 'do***@exemplo.com'); assert.equal(n(), q + 1);
+    const c1 = cod(); assert.doesNotMatch(JSON.stringify(x.r), new RegExp(c1)); assert.ok(!JSON.stringify((await db.query('SELECT * FROM codigos_entrada'))[0]).includes(c1));
+    await entra(); assert.equal(n(), q + 1, 'dois cliques, um e-mail');
+    assert.equal((await entra({ senha: 'Errada12345', verificacao: c1 })).st, 401);
+    const ok1 = await entra({ verificacao: ` ${c1.slice(0, 3)} ${c1.slice(3)} ` }); assert.equal(ok1.st, 200, ok1.r.erro); assert.equal((await entra({ verificacao: c1 })).st, 401, 'código usado');
+    await entra(); const c2 = cod(), errado = c2 === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 5; i++) assert.equal((await entra({ verificacao: errado })).st, 401);
+    assert.match((await entra({ verificacao: c2 })).r.erro, /venceu/);
+    await db.query('UPDATE codigos_entrada SET envios = 1'); await religar();
+    await entra({ outro: true }); const c3 = cod(); await db.query('UPDATE codigos_entrada SET expira_em = expira_em - INTERVAL 11 MINUTE'); assert.match((await entra({ verificacao: c3 })).r.erro, /venceu/);
+    await entra(); const c4 = cod(); await depois(40); await entra({ outro: true }); const c5 = cod(); if (c4 !== c5) assert.equal((await entra({ verificacao: c4 })).st, 401); assert.equal((await entra({ verificacao: c5 })).st, 200);
+    q = n(); for (let i = 0; i < 4; i++) { await depois(70); x = await entra({ outro: true }); } assert.equal(x.st, 429); assert.ok(n() - q < 4);
+    assert.ok(!JSON.stringify((await db.query('SELECT * FROM mensagens'))[0]).includes('código de entrada'));
+  });
+  await religar();
+  await teste('código por e-mail: se o envio falha, ninguém entra só com a senha; a emergência no servidor libera', async () => {
+    await db.query('DELETE FROM codigos_entrada'); recusar = true; const e = { perfil: 'admin', email: 'dona@exemplo.com', senha: 'Varanda90417' };
+    try { const x = await new Pessoa().post('/api/entrar', e); assert.equal(x.st, 503); assert.equal((await new Pessoa().post('/api/entrar', { ...e, verificacao: '000000' })).st, 401); } finally { recusar = false; }
+    await religar({ ENTRADA_EMAIL: 'desligada' }); assert.equal((await new Pessoa().post('/api/entrar', e)).st, 200); await religar();
+  });
+  await teste('código por e-mail: síndico com e-mail não escapa pelo código do prédio nem pela tela de assinar', async () => {
+    const [u] = (await db.query("SELECT u.id, p.codigo FROM usuarios u JOIN predios p ON p.id = u.predio_id WHERE u.email = 'ana@exemplo.com'"))[0], senha = 'Janela48291';
+    for (const b of [{ codigo: u.codigo, pessoa: u.id }, { email: 'ana@exemplo.com' }]) { const x = await new Pessoa().post('/api/entrar', { perfil: 'sindico', senha, ...b }); assert.equal(x.st, 401); assert.equal(x.r.email, true); }
+    await db.query("UPDATE usuarios SET criado_em = criado_em - INTERVAL 1 DAY WHERE email = 'ana@exemplo.com'");
+    const p = new Pessoa(); await assert.rejects(assinar('ana@exemplo.com', p)); assert.equal(p.c, undefined);
   });
   await teste('só a administração geral entra', async () => {
     for (const [p, st] of [[ana, 403], [new Pessoa(), 401]]) { assert.equal((await p.get('/api/admin/emails')).st, st); assert.equal((await p.get('/api/admin/emails/x')).st, st); assert.equal((await p.post('/api/admin/emails', carta())).st, st); assert.equal((await p.post('/api/admin/emails/relatorio', { chave: chave(), predio: pid, periodo: dia(0).slice(0, 7) })).st, st); }

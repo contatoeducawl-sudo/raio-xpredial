@@ -37,6 +37,9 @@ export function comoHtml(texto) {
 async function despachar(para, assunto, texto, { anexos = [], simples = false } = {}) {
   await (await abrir()).sendMail({ from: { name: 'Raio-X Predial', address: c.de }, to: { name: '', address: para }, subject: assunto, text: `${texto}\n\nRaio-X Predial\n${config.site}`, ...(simples ? {} : { html: comoHtml(texto) }), ...(anexos.length ? { attachments: anexos } : {}) });
 }
+/* Código de entrada: sai direto, sem ficar na lista de mensagens. */
+export const mandarCodigo = (para, codigo, minutos, ip) => despachar(para, 'Seu código para entrar no Raio-X Predial',
+  `Seu código de entrada é ${codigo}\n\nDigite estes 6 números na tela de entrada. Ele vale por ${minutos} minutos e serve uma vez só.\n\nPedido feito pelo endereço de internet ${ip || 'não informado'}. Nunca passe este código a ninguém: a nossa equipe não pede.\n\nSe não foi você, alguém sabe a sua senha. Entre na plataforma e troque a senha agora.`);
 const tipoDaChave = k => /^RXP-/.test(k) ? 'atraso' : k.startsWith('dona-') ? 'fim' : k.split(':')[0];
 /* Responde true só quando este aviso já foi aceito pelo servidor de e-mail, agora ou antes. */
 export async function avisar(clienteId, chave, para, assunto, texto, anexos = []) {
