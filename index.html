@@ -886,6 +886,26 @@ aside nav .sg{color:#ffe600;font-size:11.5px;font-weight:800;letter-spacing:.14e
 .bsc{display:grid;gap:6px;max-width:520px;margin-top:20px}.bsc label{font-weight:600}.bsc span{font-size:14px;color:var(--mut)}
 .grp summary{list-style:none;cursor:pointer;position:relative;padding-right:28px}.grp summary::-webkit-details-marker{display:none}.grp summary::after{content:"";position:absolute;right:4px;top:6px;width:8px;height:8px;border:solid var(--nv);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .2s}.grp details[open] summary::after{transform:translateY(4px) rotate(225deg)}.grp summary:hover b{text-decoration:underline;text-underline-offset:3px}
 .grp details ol{list-style:none;margin:10px 0 4px;padding:0 0 0 12px;border-left:3px solid var(--yel)}.grp details ol li{padding:6px 0;border:0;font-size:14px;line-height:1.35}.grp details small{display:block;color:var(--mut);font-size:12.5px;margin-top:2px}.grp details p{font-size:13px;color:var(--mut);margin:8px 0 2px}.grp .some{display:none}
+/* ronda ao vivo, teste rápido, tipos de prédio e mês do simulador */
+@media(max-width:900px){.simf .sg{display:block}}
+.stp label{margin-bottom:6px}
+@media(max-width:800px){.dev>div:last-child{order:-1}}
+.rvt{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.rvt small{color:#5a6570}.sc .rvn{transition:background .5s}.sc .rvn.pisca{background:#fff3a0}
+.rvf{margin:10px 0 12px;min-height:118px}.rvf .li{display:flex;justify-content:space-between;gap:8px}.rvf .li small{color:#5a6570;white-space:nowrap}.rvf .li:first-of-type{animation:rvin .4s cubic-bezier(.23,1,.32,1)}@keyframes rvin{from{opacity:0;transform:translateY(-8px)}}
+.rvb{height:6px;border-radius:3px;background:#e9ecef;margin:8px 0 10px;overflow:hidden}.rvb i{display:block;height:100%;background:#2b7238;transition:width .4s}
+.rvi{border:1px solid #dde2e6;border-radius:10px;padding:9px 10px;margin:7px 0;font-size:13px}.rvi>b{display:flex;justify-content:space-between;gap:8px;font-size:13.5px}.rvi>b em{font-style:normal;font-weight:600;font-size:12px}.rvi.ok{border-color:#b9d8c0;background:#f3faf4}.rvi.ok em{color:#2b7238}.rvi.pb{border-color:#e9b8b2;background:#fdf4f3}.rvi.pb em{color:#b8251a}
+.rva{display:flex;gap:6px;margin-top:8px}.rva button{flex:1;min-height:40px;border:1px solid #0d2236;border-radius:7px;background:#fff;color:#0d2236;font:600 13px/1.1 "Hanken Grotesk",sans-serif;cursor:pointer;padding:4px 6px}.rva button:hover{background:#eef1f4}.rva button.y{background:#ffe600;border-color:#ffe600;color:#111}.rva button.y:hover{background:#f2da00}
+.rvi .fts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.rvi .fts img{width:100%;height:66px;object-fit:cover;border-radius:6px;display:block}.rvi .fts small{display:block;color:#5a6570;margin-top:2px}.rvfim{background:#0d2236;color:#fff;border-radius:10px;padding:12px;margin-top:10px;font-size:13px}.rvfim b{display:block;color:#ffe600}.rvfim .rva button{background:none;color:#fff;border-color:#7fa3c4}
+#rvz button:focus-visible,#tq button:focus-visible{outline:3px solid #7fa3c4;outline-offset:2px}
+.typ button{border:1px solid var(--line);border-radius:20px;padding:6px 14px;min-height:40px;font:inherit;font-size:14px;background:none;color:inherit;cursor:pointer;transition:background .2s,border-color .2s}.typ button:hover{border-color:var(--nv)}.typ button.on{background:#0d2236;border-color:#0d2236;color:#fff}
+.mo button{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font:inherit;font-size:12px;color:#bdbcb6;background:none;border:0;padding:0;cursor:pointer;min-width:0}.mo button:hover i{background:#fff27a}.mo button[aria-pressed=true]{color:#fff;font-weight:700}.mo:has([aria-pressed=true]) button:not([aria-pressed=true]) i{background:#7fa3c4}.mo button:focus-visible{outline:2px solid #ffe600;outline-offset:3px;border-radius:3px}
+.mod{margin-top:12px;font-size:14px;color:#c8d3de}.mod p{margin:2px 0}.mod b{color:#fff;font-size:15px}.mod ul{list-style:none;margin:10px 0 0;padding:0 8px 0 0;max-height:230px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 18px}.mod li{border-left:3px solid #ffe600;padding-left:10px;color:#fff;line-height:1.35}.mod small{display:block;color:#a9b8c6;font-size:12.5px}
+.tq1{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(20px,4vw,56px);align-items:start}.tq1 h2{font-size:clamp(28px,3.4vw,42px);line-height:1.1;letter-spacing:-.02em;margin:0 0 12px}@media(max-width:800px){.tq1{grid-template-columns:minmax(0,1fr)}}
+.tqc{background:#0d2236;color:#dfe8f1;border-radius:20px;padding:clamp(20px,3vw,34px);min-height:318px;box-sizing:border-box;box-shadow:0 24px 50px -24px rgba(13,34,54,.6)}.tqp{display:flex;gap:5px;margin-bottom:22px}.tqp i{flex:1;height:5px;border-radius:3px;background:#28455f}.tqp i.f{background:#ffe600}
+.tqc h3{font-size:clamp(21px,2.3vw,28px);line-height:1.2;color:#fff;margin:0 0 8px;text-wrap:balance}.tqc h3:focus{outline:none}.tqc p{margin:0 0 18px;color:#b6c6d5}.tqo{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.tqo button{min-height:54px;border:1px solid #466683;border-radius:10px;background:#16324d;color:#fff;font:600 16px/1.2 "Hanken Grotesk",sans-serif;cursor:pointer;transition:background .2s}.tqo button:hover{background:#21486c}
+.tqv{background:none;border:0;color:#b6c6d5;font:inherit;font-size:14px;text-decoration:underline;text-underline-offset:3px;padding:10px 0;margin-top:12px;cursor:pointer}.tqr{list-style:none;margin:0 0 20px;padding:0;display:grid;gap:12px}.tqr li{border-left:3px solid #ffe600;padding-left:12px;line-height:1.4}.tqr b{display:block;color:#fff}.tqb{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}.tqb .tqv{margin:0}
+.snav a.on{color:var(--nv)}.snav a.on::after{transform:scaleX(1)}
+@media(prefers-reduced-motion:reduce){.rvf .li:first-of-type{animation:none}.rvb i,.sc .rvn{transition:none}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -924,7 +944,7 @@ aside nav .sg{color:#ffe600;font-size:11.5px;font-weight:800;letter-spacing:.14e
       <div class="shd"><div><span class="kick">Serviços</span><h2>O que a plataforma faz</h2></div><div class="sfig"><div><b>8</b>frentes de serviço</div><div><b>24</b>sistemas no catálogo</div><div><b>NBR</b>5674 · 14037 · 16280</div></div></div>
       <p class="mut lead">Uma plataforma completa de gestão da manutenção, ajustado a cada edifício. Não existe prédio padrão: o raio-x começa por um levantamento cadastral guiado pelo app, feito pela equipe do próprio prédio, e o cadastro segue a realidade de cada um.</p>
       <div class="car" id="svcCar" aria-roledescription="carrossel" aria-label="Serviços"></div>
-      <div class="typ"><b>Para qualquer tipologia</b><div><span>Torres residenciais de 20 a 40 pavimentos</span><span>Condomínios com várias torres</span><span>Condomínios-clube com lazer completo</span><span>Edifícios novos, ainda em garantia</span><span>Edifícios antigos em processo de regularização</span><span>Prédios de uso misto</span></div></div>
+      <div class="typ"><b>Escolha um tipo de prédio e veja o plano dele</b><div><button type="button" data-tp="0">Torres residenciais de 20 a 40 pavimentos</button><button type="button" data-tp="1">Condomínios com várias torres</button><button type="button" data-tp="2">Condomínios-clube com lazer completo</button><button type="button" data-tp="3">Edifícios novos, ainda em garantia</button><button type="button" data-tp="4">Edifícios antigos em processo de regularização</button><button type="button" data-tp="5">Prédios de uso misto</button></div></div>
     </div>
   </section>
   <section class="band dark" id="simulador">
@@ -933,6 +953,7 @@ aside nav .sg{color:#ffe600;font-size:11.5px;font-weight:800;letter-spacing:.14e
       <p style="color:#bdbcb6">Informe as características e marque o que o edifício tem. O plano de manutenção se monta na hora, com rotinas, visitas técnicas e laudos. É uma estimativa: a proposta de plano de manutenção, personalizável, sai do levantamento cadastral do prédio e deve ser validada pelos profissionais contratados.</p>
       <div class="sim">
         <form id="simf" class="simf">
+          <div class="sg stp"><label for="s_tp">Começar por um tipo de prédio</label><select id="s_tp"><option value="">Montar do zero</option><option value="0">Torres residenciais de 20 a 40 pavimentos</option><option value="1">Condomínios com várias torres</option><option value="2">Condomínios-clube com lazer completo</option><option value="3">Edifícios novos, ainda em garantia</option><option value="4">Edifícios antigos em processo de regularização</option><option value="5">Prédios de uso misto</option></select></div>
           <div class="sg"><label for="s_t">Torres<output id="o_t">1</output></label><input id="s_t" type="range" min="1" max="8" value="1"></div>
           <div class="sg"><label for="s_p">Pavimentos por torre<output id="o_p">25</output></label><input id="s_p" type="range" min="4" max="50" value="25"></div>
           <div class="sg"><label for="s_a">Apartamentos por andar<output id="o_a">4</output></label><input id="s_a" type="range" min="1" max="12" value="4"></div>
@@ -941,7 +962,7 @@ aside nav .sg{color:#ffe600;font-size:11.5px;font-weight:800;letter-spacing:.14e
         </form>
         <div class="simr" aria-live="polite">
           <div class="sk" id="simk"></div>
-          <h3>Rotinas por mês no primeiro ano</h3><div class="mo" id="simm"></div>
+          <h3>Rotinas por mês no primeiro ano</h3><div class="mo" id="simm"></div><div class="mod" id="simmd"></div>
           <div class="sr2"><div><h3>Quem executa</h3><div id="simw"></div></div><div><h3>Laudos e documentos com vencimento</h3><ul id="simd" class="simd"></ul></div></div>
           <a class="btn pri" href="#contato" style="margin-top:16px">Pedir proposta para o meu prédio</a>
         </div>
@@ -1001,10 +1022,10 @@ aside nav .sg{color:#ffe600;font-size:11.5px;font-weight:800;letter-spacing:.14e
   <section class="band">
     <div class="in">
       <h2>Como fica no dia a dia</h2>
-      <p class="mut">O síndico acompanha tudo no computador. O zelador registra o serviço no celular, com fotos, e o relatório sai em PDF. Telas ilustrativas com dados de exemplo.</p>
+      <p class="mut">Experimente: faça a ronda no celular, como o zelador, e veja o painel do síndico mudar na hora. Telas ilustrativas com dados de exemplo.</p>
       <div class="dev">
-        <div><div class="lap"><div class="sc"><b style="font-size:16px">Visão geral · Residencial Torre Aurora</b><div class="k4"><div><b style="color:#b8251a">6</b>preventivas atrasadas</div><div><b>5</b>OS abertas</div><div><b style="color:#b8251a">5</b>laudos a vencer</div><div><b style="color:#8f5400">4</b>chamados</div></div><div class="li">Laudo do SPDA · vencido há 12 dias</div><div class="li w">Limpeza dos reservatórios · vence em 9 dias</div><div class="li w">AVCB · vence em 45 dias</div><div class="li g">Manutenção mensal dos elevadores · em dia</div><div class="li g">PMOC do ar-condicionado · em dia</div></div></div><div class="lapb"></div></div>
-        <div class="ph5"><div class="sc"><div class="hd"><small style="color:#bbb">sábado, 12 de dezembro</small><b style="font-size:18px;display:block">Olá, José</b></div><b>Relatório de serviço · OS-0004</b><p style="margin:4px 0;color:#555">Vazamento na bomba de recalque</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0"><img src="img/antes.jpg" width="959" height="714" loading="lazy" alt="" style="width:100%;height:80px;object-fit:cover;border-radius:6px;display:block"><img src="img/depois.jpg" width="959" height="714" loading="lazy" alt="" style="width:100%;height:80px;object-fit:cover;border-radius:6px;display:block"></div><small style="color:#555">Foto antes · foto depois</small><div class="li g" style="margin-top:8px">Situação: resolvido</div><div class="li g">Custo: R$ 680,00</div><div class="bt"><span>Editar</span><span class="y">Gerar PDF</span></div><b style="display:block;margin-top:14px">Ronda de hoje</b><div class="li g">Bombas de recalque · ok</div><div class="li">Nível do reservatório · problema</div><div class="li g">Portões · ok</div></div></div>
+        <div><div class="lap"><div class="sc" id="rvp"></div></div><div class="lapb"></div></div>
+        <div class="ph5"><div class="sc" id="rvz"></div></div>
       </div>
       <div class="ad"><div class="adc" id="adc" style="--p:50%"><img src="img/depois.jpg" width="959" height="714" loading="lazy" alt="Depois: bomba de recalque revisada, sem vazamento"><img class="ada" src="img/antes.jpg" width="959" height="714" loading="lazy" alt="Antes: bomba de recalque com ferrugem e vazamento"><span class="adl">Antes</span><span class="adl d">Depois</span><i class="adh" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l-6 6l6 6M15 6l6 6l-6 6"/></svg></i><input type="range" min="0" max="100" value="50" aria-label="Comparar a foto de antes com a de depois"></div>
         <div class="adt"><span class="kick">Arraste a foto</span><h3>O antes e o depois ficam provados</h3><p>Cada serviço guarda as fotos, a data, quem fez e quanto custou. O síndico confere sem descer até a casa de bombas, e a assembleia vê o resultado no relatório.</p><p style="font-size:13px;margin-top:12px">Fotos ilustrativas.</p></div></div>
@@ -1072,6 +1093,12 @@ aside nav .sg{color:#ffe600;font-size:11.5px;font-weight:800;letter-spacing:.14e
           <ol class="pxs"><li><i>1</i><div><b>7 dias grátis</b><span>Use a plataforma completa antes de pagar.</span></div></li><li><i>2</i><div><b>Fim do teste sem pagamento</b><span>O acesso fica suspenso até a primeira mensalidade ser paga.</span></div></li><li><i>3</i><div><b>Boleto com 10 dias de atraso</b><span>O acesso é suspenso e volta assim que o pagamento é confirmado. Com 30 dias, a assinatura é cancelada.</span></div></li><li class="ok"><i>✓</i><div><b>Seus dados ficam guardados</b><span>A suspensão nunca apaga histórico, fotos ou documentos.</span></div></li></ol></div>
       </div>
       <p class="presp"><b>O que a assinatura cobre:</b> o uso do software Raio-X Predial. Serviços técnicos, como laudos, ART, RRT e TRT, inspeções, o plano de manutenção assinado e a execução das manutenções, são contratados pelo condomínio diretamente com profissionais e empresas habilitados.</p>
+    </div>
+  </section>
+  <section class="band" id="teste">
+    <div class="in tq1">
+      <div><span class="kick">Teste rápido</span><h2>O que o seu prédio precisa organizar?</h2><p class="mut">São seis perguntas sobre a rotina do condomínio. As respostas ficam só na sua tela, até você decidir enviar um pedido.</p></div>
+      <div class="tqc" id="tq"></div>
     </div>
   </section>
   <section class="band dark ct2" id="contato">
@@ -3069,6 +3096,38 @@ const liga=()=>{const im=new Image();im.className='rxi';im.alt='';im.onload=()=>
  ver(palco,()=>setTimeout(varrer,500),{threshold:.3})};im.src='img/torre-raio-x.jpg'};
 ver(palco,()=>{if(document.readyState==='complete')liga();else addEventListener('load',liga,{once:true})})})();
 $('sysgrid').innerHTML=`<div class="grp">${GR.map((g,i)=>{const cs=CAT.filter(c=>c.g===i&&c.id!=='outro');const r=cs.reduce((a,c)=>a+c.a.length,0),d=cs.reduce((a,c)=>a+c.d.length,0);return `<section><header><span class="gn">${String(i+1).padStart(2,'0')}</span><h3>${esc(g)}</h3><p>${cs.length} ${cs.length>1?'sistemas':'sistema'} · ${r} ${r>1?'rotinas':'rotina'}${d?` · ${d} ${d>1?'laudos':'laudo'}`:''}</p></header><ul>${cs.map(c=>`<li><details><summary><b>${esc(c.n)}</b><span>${esc(c.ds)}</span></summary><ol>${c.a.map(a=>`<li>${esc(a[0])}<small>${esc(FREQ[a[1]]||a[1]+' dias')} · ${esc(a[2])}</small></li>`).join('')}</ol>${c.d.length?`<p>Com vencimento: ${c.d.map(d=>esc(d[0])).join(' · ')}</p>`:''}</details></li>`).join('')}</ul></section>`}).join('')}</div>`;
+/* ronda ao vivo: o visitante faz o papel do zelador e o painel do síndico acompanha */
+(()=>{const z=$('rvz'),p=$('rvp');if(!z||!p)return;
+const I=[['Portões da garagem','Motor fazendo barulho'],['Bombas de recalque','Vazamento na bomba'],['Nível do reservatório','Nível abaixo do normal'],['Iluminação de emergência','Luminária apagada']];
+let st,feed,ant;const zera=()=>{st=['ok','','',''];feed=[['g','Portões da garagem conferidos','7h02']];ant=null};
+const hora=()=>{const n=7*60+2+feed.length*4;return Math.floor(n/60)+'h'+String(n%60).padStart(2,'0')};
+const pinta=()=>{const f=st.filter(Boolean).length,ab=st.filter(x=>x==='pb').length,rs=st.filter(x=>x==='rs').length,fim=f===I.length&&!ab;
+ z.innerHTML=`<div class="hd"><small style="color:#bbb">App do zelador</small><b style="font-size:18px;display:block">Ronda de hoje</b></div><div class="rvt"><b>${f} de ${I.length} itens</b><small>${ab?'1 toque para resolver':fim?'Ronda completa':'Toque para registrar'}</small></div><div class="rvb"><i style="width:${f/I.length*100}%"></i></div>`+I.map(([n,q],i)=>{const e=st[i];return `<div class="rvi ${e==='pb'?'pb':e?'ok':''}"><b>${n}<em>${{ok:'Em ordem',pb:'Problema',rs:'Resolvido'}[e]||''}</em></b>${e===''?`<div class="rva"><button type="button" data-i="${i}" data-e="ok" aria-label="${n}: em ordem">Em ordem</button><button type="button" data-i="${i}" data-e="pb" aria-label="${n}: problema">Problema</button></div>`:''}${e==='pb'||e==='rs'?`<span>${q}</span>`:''}${i===1&&(e==='pb'||e==='rs')?`<div class="fts"><span><img src="img/antes.jpg" width="959" height="714" alt="Bomba com vazamento"><small>Foto antes</small></span>${e==='rs'?'<span><img src="img/depois.jpg" width="959" height="714" alt="Bomba revisada"><small>Foto depois</small></span>':''}</div>`:''}${e==='pb'?`<div class="rva"><button type="button" class="y" data-i="${i}" data-e="rs">Registrar o conserto</button></div>`:''}</div>`}).join('')+(fim?`<div class="rvfim"><b>Ronda concluída</b>O registro já está no painel do síndico e entra no relatório em PDF.<div class="rva"><button type="button" data-e="zera">Fazer de novo</button></div></div>`:'');
+ const k=[[`${f}/${I.length}`,'itens conferidos',''],[ab,ab===1?'problema aberto':'problemas abertos',ab?'#b8251a':''],[rs,rs===1?'serviço resolvido':'serviços resolvidos',rs?'#2b7238':''],[5,'laudos a vencer','#8f5400']];
+ p.innerHTML=`<div class="rvt"><b style="font-size:16px">Residencial Torre Aurora</b><small>Painel do síndico</small></div><div class="k4">${k.map((x,i)=>`<div class="rvn${ant&&ant[i]!==String(x[0])?' pisca':''}"><b${x[2]?` style="color:${x[2]}"`:''}>${x[0]}</b>${x[1]}</div>`).join('')}</div><div class="rvf" aria-live="polite"><b>Agora no prédio</b>${feed.slice(0,4).map(x=>`<div class="li ${x[0]}"><span>${x[1]}</span><small>${x[2]}</small></div>`).join('')}</div><b>Laudos</b><div class="li">SPDA · vencido há 12 dias</div><div class="li w">AVCB · vence em 45 dias</div>`;
+ ant=k.map(x=>String(x[0]));setTimeout(()=>p.querySelectorAll('.pisca').forEach(x=>x.classList.remove('pisca')),700)};
+z.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.e,i=+b.dataset.i;if(a==='zera')zera();else{st[i]=a;const n=I[i];feed.unshift(a==='ok'?['g',n[0]+': em ordem',hora()]:a==='pb'?['',n[0]+': '+n[1].toLowerCase(),hora()]:['g',n[0]+': conserto registrado',hora()])}
+ pinta();const q=a==='pb'?z.querySelector(`button[data-i="${i}"]`):z.querySelector('button');if(q)q.focus({preventScroll:true})});
+zera();pinta()})();
+/* teste rápido: nada é enviado; o resumo só vai para o formulário se a pessoa pedir */
+(()=>{const el=$('tq');if(!el)return;const Q=[
+['Você sabe hoje quais laudos e certificados do prédio estão vencidos ou perto de vencer?','AVCB, SPDA, elevadores, gás, fachada.','Laudos e certificados','A plataforma guarda cada documento com a data e avisa antes do vencimento.'],
+['Existe um plano de manutenção escrito, com datas e responsáveis?','A NBR 5674 é a referência para a gestão da manutenção.','Plano de manutenção','O plano nasce do cadastro dos sistemas, com a periodicidade e quem executa cada rotina.'],
+['O zelador registra a ronda e os consertos com fotos?','Papel e mensagens de celular se perdem com o tempo.','Registro com fotos','A ronda e os serviços ficam no app do zelador, com fotos, data e relatório em PDF.'],
+['Se o síndico ou o zelador mudar, o histórico do prédio continua acessível?','Consertos, trocas de peças, garantias e fornecedores.','Histórico do prédio','O histórico fica ligado a cada equipamento, e não a uma pessoa.'],
+['A assembleia recebe um relatório do que foi feito e de quanto custou?','Com fotos, datas e valores.','Prestação de contas','O relatório do período sai em PDF, com serviços, custos e o Índice de Saúde Predial.'],
+['As reformas dentro das unidades são acompanhadas com documento técnico?','A NBR 16280 trata da gestão de reformas.','Reformas nas unidades','Cada obra tem a sua lista de documentos, e a pendência aparece antes da liberação.']];
+let n=-1,R=[];
+const mostra=foco=>{if(n<0)el.innerHTML='<div class="tqp">'+Q.map(()=>'<i></i>').join('')+'</div><h3>Seis perguntas, menos de um minuto</h3><p>No fim, você vê uma lista do que vale organizar primeiro.</p><button type="button" class="btn pri" data-q="ini">Começar o teste</button>';
+ else if(n<Q.length)el.innerHTML=`<div class="tqp" role="img" aria-label="Pergunta ${n+1} de ${Q.length}">${Q.map((_,i)=>`<i${i<=n?' class="f"':''}></i>`).join('')}</div><h3 tabindex="-1">${Q[n][0]}</h3><p>${Q[n][1]}</p><div class="tqo"><button type="button" data-q="0">Sim</button><button type="button" data-q="1">Não</button><button type="button" data-q="2">Não sei</button></div>${n?'<button type="button" class="tqv" data-q="vol">Voltar à pergunta anterior</button>':''}`;
+ else{const F=Q.filter((_,i)=>R[i]);el.innerHTML=F.length?`<h3 tabindex="-1">${F.length===1?'Um ponto para organizar':F.length+' pontos para organizar'}</h3><p>De acordo com as suas respostas. É uma orientação de gestão e não substitui a avaliação de um profissional habilitado.</p><ul class="tqr">${F.map(q=>`<li><b>${q[2]}</b>${q[3]}</li>`).join('')}</ul><div class="tqb"><button type="button" class="btn pri" data-q="leva">Levar para o pedido de proposta</button><button type="button" class="tqv" data-q="ini">Refazer o teste</button></div>`:`<h3 tabindex="-1">A gestão do prédio está bem encaminhada</h3><p>Você respondeu sim às seis perguntas. A plataforma pode reunir tudo isso em um só lugar e mostrar a evolução mês a mês.</p><div class="tqb"><a class="btn pri" href="#indice">Ver o Índice de Saúde Predial</a><button type="button" class="tqv" data-q="ini">Refazer o teste</button></div>`}
+ if(foco){const h=el.querySelector('h3[tabindex]');if(h)h.focus({preventScroll:true});const t=el.getBoundingClientRect().top;if(t<70)scrollBy({top:t-90})}};
+el.addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(!b)return;const q=b.dataset.q;
+ if(q==='leva'){const m=$('c_msg'),t='Pontos que quero organizar: '+Q.filter((_,i)=>R[i]).map(x=>x[2].toLowerCase()).join(', ')+'.',v=m.value.replace(/Pontos que quero organizar: [^\n]*\n?/,'').trim();m.value=v?v+'\n'+t:t;$('contato').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});$('c_nome').focus({preventScroll:true});return}
+ if(q==='ini'){n=0;R=[]}else if(q==='vol')n--;else{R[n]=+q;n++}mostra(1)});mostra()})();
+/* menu: marca a seção em que o visitante está */
+(()=>{const L=[...document.querySelectorAll('#snav a')].map(a=>[a,$(a.getAttribute('href').slice(1))]).filter(x=>x[1]);if(!L.length)return;let q=0;const ve=()=>{q=0;if($('site').hidden)return;let at=null;L.forEach(x=>{if(x[1].getBoundingClientRect().top<innerHeight*.4)at=x});L.forEach(x=>{const o=x===at;x[0].classList.toggle('on',o);o?x[0].setAttribute('aria-current','true'):x[0].removeAttribute('aria-current')})};
+addEventListener('scroll',()=>{if(!q)q=requestAnimationFrame(ve)},{passive:true});ve()})();
 /* busca no catálogo */
 (()=>{const q=$('bscq');if(!q)return;const lim=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();const L=[...document.querySelectorAll('#sysgrid .grp>section>ul>li')].map(el=>({el,t:lim(el.textContent)}));const S0=[...document.querySelectorAll('#sysgrid .grp>section')];
 q.addEventListener('input',()=>{const v=lim(q.value.trim());let n=0;L.forEach(x=>{const ok=!v||x.t.includes(v);x.el.classList.toggle('some',!ok);if(ok)n++});S0.forEach(s=>s.classList.toggle('some',!s.querySelector('ul>li:not(.some)>details')));
@@ -3108,6 +3167,13 @@ const PERT=['elev','bombas','reserv','incendio','eletrica','gas','fachada','segu
 const SUB=['garagem','drenagem','gerador'];
 const simDef=new Set(CAT.map(c=>c.id).filter(c=>!['solar','piscina','acess'].includes(c)));
 $('simc').innerHTML=GR.map((g,i)=>`<b>${esc(g)}</b>`+CAT.filter(c=>c.g===i&&c.id!=='outro').map(c=>`<label><input type="checkbox" value="${c.id}"${simDef.has(c.id)?' checked':''}>${esc(c.n)}</label>`).join('')).join('');
+let simMes=-1;
+const simDet=on=>{const el=$('simmd');if(simMes<0){el.innerHTML='<p>Clique em um mês para ver o que vence nele.</p>';return}
+ const L=[];let fr=0;on.forEach(c=>{const k=catOf(c);k.a.forEach(([t,f,q])=>{if(f<=30)fr++;else if(simMes%Math.round(f/30)===0)L.push([t,f,q,k.n])})});L.sort((a,b)=>b[1]-a[1]);
+ el.innerHTML=`<b>${MES[simMes][0].toUpperCase()+MES[simMes].slice(1)}: ${L.length?`${L.length} ${L.length>1?'rotinas periódicas':'rotina periódica'}`:'só as rotinas do dia a dia'}</b><p>Além ${L.length?'delas':'disso'}, ${fr} rotinas se repetem todo mês ou com mais frequência.</p>${L.length?`<ul tabindex="0" aria-label="Rotinas do mês">${L.map(a=>`<li>${esc(a[0])}<small>${esc(a[3])} · ${esc(FREQ[a[1]]||a[1]+' dias')} · ${esc(a[2])}</small></li>`).join('')}</ul>`:''}`};
+/* tipos de prédio prontos: torres, pavimentos, apartamentos por andar, subsolos e o que o prédio não tem */
+const SIMT=[[1,30,4,3,['solar','piscina','acess']],[4,20,4,2,['solar','acess']],[6,18,6,2,[]],[2,24,4,3,['solar']],[1,12,4,1,['solar','piscina','acess','ar','gerador']],[2,16,8,2,['solar','piscina']]];
+const simTipo=k=>{const t=SIMT[k];document.querySelectorAll('[data-tp]').forEach(b=>b.classList.toggle('on',b.dataset.tp===String(k)));$('s_tp').value=t?k:'';if(!t)return;['t','p','a','s'].forEach((q,i)=>$('s_'+q).value=t[i]);document.querySelectorAll('#simc input').forEach(i=>i.checked=!t[4].includes(i.value));sim()};
 function sim(){const v=id=>+$(id).value;const T=v('s_t'),P=v('s_p'),A=v('s_a'),Sb=v('s_s');['t','p','a','s'].forEach(k=>$('o_'+k).textContent=$('s_'+k).value);
  const on=[...document.querySelectorAll('#simc input:checked')].map(i=>i.value).filter(c=>!(SUB.includes(c)&&Sb===0&&c!=='gerador'));
  let ano=0,vis=0;const who={Zelador:0,'Empresa capacitada':0,'Empresa especializada':0};const mo=Array(12).fill(0);const docs=[];
@@ -3116,10 +3182,12 @@ function sim(){const v=id=>+$(id).value;const T=v('s_t'),P=v('s_p'),A=v('s_a'),S
   k.d.forEach(d=>docs.push(d[0]))});
  const ap=T*P*A,mx=Math.max(1,...mo),wm=Math.max(1,...Object.values(who));
  $('simk').innerHTML=[[ap.toLocaleString('pt-BR'),'apartamentos'],[on.length,'sistemas no plano'],[Math.round(ano).toLocaleString('pt-BR'),'rotinas por ano'],[Math.round(vis).toLocaleString('pt-BR'),'visitas técnicas por ano']].map(([n,l])=>`<div><b>${n}</b><span>${l}</span></div>`).join('');
- $('simm').innerHTML=mo.map((n,i)=>`<div><em>${Math.round(n)}</em><i style="height:${n/mx*100}%"></i>${MES[i]}</div>`).join('');
+ $('simm').innerHTML=mo.map((n,i)=>`<button type="button" data-mes="${i}" aria-pressed="${i===simMes}" aria-label="${MES[i]}: ${Math.round(n)} rotinas"><em>${Math.round(n)}</em><i style="height:${n/mx*100}%"></i>${MES[i]}</button>`).join('');simDet(on);
  $('simw').innerHTML=Object.entries(who).map(([k,n])=>`<div class="wb"><span>${k}</span><span><i style="width:${n/wm*100}%"></i></span><span>${Math.round(n)}</span></div>`).join('')+'<p class="note" style="color:#a6a59f">Rotinas por ano, conforme quem executa.</p>';
  $('simd').innerHTML=docs.map(d=>`<li>${esc(d)}</li>`).join('')||'<li>Nenhum</li>'}
-$('simf').addEventListener('input',sim);$('simf').addEventListener('change',sim);sim();
+$('simf').addEventListener('input',e=>{if(e.target.id==='s_tp')simTipo(e.target.value===''?-1:+e.target.value);else{if($('s_tp').value!=='')simTipo(-1);sim()}});sim();
+$('simm').addEventListener('click',e=>{const b=e.target.closest('[data-mes]');if(!b)return;const m=+b.dataset.mes;simMes=simMes===m?-1:m;sim();$('simm').children[m].focus({preventScroll:true})});
+document.querySelector('.typ').addEventListener('click',e=>{const b=e.target.closest('[data-tp]');if(!b)return;simTipo(+b.dataset.tp);$('simulador').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})});
 window.addEventListener('hashchange',render);
 function mMenu(open){const d=$('mdr'),b=$('mbtn');if(!d)return;if(open===undefined)open=d.hidden;if(open){const se=S.sess;const m=(location.hash.slice(1)||'site').split('-')[0];
  const secs=[...document.querySelectorAll('#snav a')].map(a=>`<a href="${a.getAttribute('href')}" data-mm="1">${a.textContent}</a>`).join('');
