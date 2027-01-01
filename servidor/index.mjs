@@ -68,7 +68,7 @@ async function prepararPagina() {
   CSP = montarCSP([...t2.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => createHash('sha256').update(m[1].replace(/\r\n?/g, '\n')).digest('base64')));
   pagina = t2.replace('<head>', `<!-- Raio-X Predial. Software, textos e catálogo de WL Educação, Tecnologia e Inovação Ltda. Todos os direitos reservados. Cópia e reprodução proibidas (Leis 9.609/98 e 9.610/98). -->\n<head>\n<meta name="rx-servidor" content="${JSON.stringify(cfg).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">`);
 }
-const MIMES = { '.jpg': 'image/jpeg', '.png': 'image/png', '.js': 'text/javascript; charset=utf-8' };
+const MIMES = { '.jpg': 'image/jpeg', '.png': 'image/png', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml; charset=utf-8' };
 /* Programas que baixam sites inteiros e robôs que levam o conteúdo para treinar inteligência artificial. Quem se disfarça passa; os que se identificam ficam de fora. Buscadores e a prévia do link seguem liberados. */
 const COPIADORES = /httrack|webcopier|webcopy|sitesucker|teleport|webzip|webreaper|offline explorer|web ?downloader|webstripper|wget|scrapy|gptbot|claudebot|ccbot|bytespider|amazonbot|google-extended|perplexitybot|meta-externalagent|omgili|diffbot|imagesiftbot/i;
 const ROBOS = `User-agent: *\nDisallow: /api/\nDisallow: /vendor/\n\n${['HTTrack', 'WebCopier', 'SiteSucker', 'Teleport', 'WebZIP', 'Wget', 'Scrapy', 'GPTBot', 'ClaudeBot', 'CCBot', 'Bytespider', 'Amazonbot', 'Google-Extended', 'Applebot-Extended', 'PerplexityBot', 'meta-externalagent', 'Diffbot'].map(r => 'User-agent: ' + r).join('\n')}\nDisallow: /\n`;
@@ -79,7 +79,7 @@ async function estatico(req, res, url) {
   if (p === '/' || p === '/index.html') return enviar(req, res, 200, pagina, 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache' });
   if (p === '/exemplo-relatorio-assembleia.pdf') return enviar(req, res, 200, await readFile(path.join(RAIZ, p)), 'application/pdf', { 'Cache-Control': 'public, max-age=86400' });
   if (p === '/obrigado') { res.writeHead(302, { Location: '/#obrigado', 'Cache-Control': 'no-store' }); return res.end(); }
-  if (/^\/(img|vendor)\/[\w-]+(\.[\w-]+)*\.(jpg|png|js)$/.test(p)) {
+  if (/^\/(img|vendor)\/[\w-]+(\.[\w-]+)*\.(jpg|png|js|svg)$/.test(p)) {
     try { return enviar(req, res, 200, await readFile(path.join(RAIZ, p)), MIMES[path.extname(p)], { 'Cache-Control': 'public, max-age=86400' }); } catch { /* não existe */ }
   }
   enviar(req, res, 404, 'Página não encontrada.', 'text/plain; charset=utf-8');
