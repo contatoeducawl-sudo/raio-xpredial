@@ -9,6 +9,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inflateSync } from 'node:zlib';
 import mysql from 'mysql2/promise';
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -407,6 +408,10 @@ try {
     const anuais = minhas().filter(c => /anual/i.test(assunto(c)) || /Relatorio \d{4} /.test(assunto(c))); assert.equal(anuais.length, new Set([ano, ...(Number(mais(13).slice(0, 4)) - 1 > ano ? [ano + 1] : [])]).size);
     // baixar pela tela: só quem é da administração do prédio, só períodos válidos
     assert.equal((await p.get(`/api/predios/${pid}/relatorio/${mes}`)).st, 200); assert.equal((await p.get(`/api/predios/${pid}/relatorio/2026-13`)).st, 400); assert.equal((await p.get(`/api/predios/${pid}/relatorio/${semana}`)).st, 200); assert.equal((await p.get(`/api/predios/${pid}/relatorio/${dia(semana, -6)}`)).st, 400); assert.notEqual((await ana.get(`/api/predios/${pid}/relatorio/${mes}`)).st, 200);
+    // em cada folha, na lateral, que relatório é e quem baixou
+    const pdf = Buffer.from(await (await fetch(`${SITE}/api/predios/${pid}/relatorio/${mes}`, { headers: { Cookie: p.c } })).arrayBuffer()), folhas = [];
+    for (let i = 0; (i = pdf.indexOf('stream\n', i)) >= 0; i += 7) { if (pdf.subarray(i - 3, i).toString() === 'end') continue; try { const t = inflateSync(pdf.subarray(i + 7)).toString('latin1'); if (/ T[jm]/.test(t)) folhas.push(t); } catch {} }
+    assert.ok(folhas.length); for (const t of folhas) assert.match(t, /Relatório mensal de manutenção baixado por /);
     smtp.close();
   });
 
