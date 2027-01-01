@@ -104,11 +104,14 @@ class Relatorio {
     if (col) this.y += alt; if (lista(urls).length) this.y += 2;
   }
   fechar() { this.partes.push(this.d); }
-  terminar() {
+  terminar(lateral = '') {
     this.fechar();
     return this.partes.map((d, i) => {
       const n = d.getNumberOfPages(), parte = this.partes.length > 1 ? `Parte ${i + 1} de ${this.partes.length} · ` : '';
       for (let k = 1; k <= n; k++) { d.setPage(k); d.setDrawColor(...LINHA); d.line(16, 283, 194, 283); d.setFont('helvetica', 'normal'); d.setFontSize(6.8); d.setTextColor(...CINZA); d.text('Relatório de caráter gerencial e auxiliar. Não substitui inspeções, laudos ou serviços de profissionais legalmente habilitados.', 16, 287); d.setFontSize(7.6); d.text(`Raio-X Predial · WL Educação, Tecnologia e Inovação Ltda · gerado em ${br(hoje())}`, 16, 291.5); d.text(`${parte}Página ${k} de ${n}`, 194, 291.5, { align: 'right' }); }
+      /* Na margem esquerda, na vertical: que relatório é, quem baixou ou recebeu e quando. Igual ao pdfPronto do index.html. */
+      const marca = () => { d.setFont('helvetica', 'normal'); d.setFontSize(5.8); d.setTextColor(140, 146, 154); }; marca(); const L = d.splitTextToSize(limpo(lateral), 246);
+      for (let k = 1; k <= n; k++) { d.setPage(k); marca(); L.forEach((l, i) => d.text(l, 7.5 + i * 2.6, 276, { angle: 90 })); }
       return Buffer.from(d.output('arraybuffer'));
     });
   }
@@ -157,8 +160,10 @@ function pendencias(R, r) {
 }
 const somas = r => [[r.rondas.length, 'rondas'], [r.os.length, 'serviços concluídos', VERDE], [r.chamados.length, 'chamados', LARANJA], [r.rondas.reduce((a, x) => a + lista(x.res).filter(i => !i.ok).length, 0), 'problemas nas rondas', VERMELHO]];
 
-/* Devolve os PDFs (um ou mais, conforme o peso das fotos) e os arquivos que não cabem em PDF. */
-export async function gerar(p, periodo, limite = LIMITE_PARTE) {
+const horaCerta = () => new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(', ', ' às ');
+/* "para": "baixado por Fulano (Condomínio)" ou "enviado para Cliente".
+   Devolve os PDFs (um ou mais, conforme o peso das fotos) e os arquivos que não cabem em PDF. */
+export async function gerar(p, periodo, para, limite = LIMITE_PARTE) {
   const d = lerJson(p.dados), ano = periodo.length === 4, r = doPeriodo(d, periodo), titulo = `Relatório ${tipoDe(periodo)} · ${nomeDoPeriodo(periodo)}`, R = new Relatorio(p.nome, titulo, limite);
   R.texto(`Relatório ${periodo.length === 7 ? '' : tipoDe(periodo) + ' '}de ${nomeDoPeriodo(periodo)}`, { tam: 18, negrito: true, cor: AZUL, depois: 1 });
   R.texto([p.nome, d.endereco].filter(Boolean).join(' · '), { cor: CINZA, depois: 4 });
@@ -180,7 +185,7 @@ export async function gerar(p, periodo, limite = LIMITE_PARTE) {
     }
   }
   pendencias(R, r);
-  return { pdfs: R.terminar(), extras: R.extras };
+  return { pdfs: R.terminar(`Relatório ${tipoDe(periodo)} de manutenção ${para} em ${horaCerta()} · Gerado pelo sistema Raio-X Predial · WL Educação, Tecnologia e Inovação Ltda · CNPJ 70.294.051/0001-59`), extras: R.extras };
 }
 const arquivoDe = (p, periodo, i, n) => `Relatorio ${periodo.length === 10 ? 'semana ' : ''}${periodo} ${p.nome}${n > 1 ? ` parte ${i + 1}` : ''}.pdf`.normalize('NFD').replace(/[^\w .-]/g, '');
 export { arquivoDe };
@@ -189,7 +194,7 @@ export { arquivoDe };
 export const chaveDe = (predioId, periodo) => `relatorio:${predioId}:${periodo}`;
 /* As mensagens de um relatório, uma por grupo de arquivos. */
 async function montarEnvio(p, cli, periodo) {
-  const { pdfs, extras } = await gerar(p, periodo), tipo = tipoDe(periodo);
+  const { pdfs, extras } = await gerar(p, periodo, `enviado para ${cli.nome}`), tipo = tipoDe(periodo);
   /* Os arquivos soltos seguem em grupos do mesmo tamanho. */
   const grupos = pdfs.map((b, i) => [{ filename: arquivoDe(p, periodo, i, pdfs.length), content: b, contentType: 'application/pdf' }]); let peso = LIMITE_PARTE;
   for (const x of extras) { if (peso + x.content.length > LIMITE_PARTE) { grupos.push([]); peso = 0; } grupos.at(-1).push(x); peso += x.content.length; }

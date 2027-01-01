@@ -24,6 +24,8 @@ export const config = {
   admin: { email: String(env.ADMIN_EMAIL || '').trim().toLowerCase(), senha: env.ADMIN_SENHA || '', redefinir: String(env.ADMIN_REDEFINIR || '').slice(0, 100) },
   /* E-mails automáticos: endereço que envia e o servidor dele. Sem isto, nenhum e-mail sai. */
   correio: { host: env.EMAIL_HOST || '', porta: Number(env.EMAIL_PORTA || 465), usuario: env.EMAIL_USUARIO || '', senha: env.EMAIL_SENHA || '', de: String(env.EMAIL_REMETENTE || env.EMAIL_USUARIO || '').trim(), teste: String(env.EMAIL_TESTE || '').trim().toLowerCase() },
+  /* Código por e-mail em toda entrada. Só "desligada" desliga. */
+  entradaEmail: env.ENTRADA_EMAIL !== 'desligada',
   /* Quantos servidores ficam entre o visitante e este aplicativo e acrescentam o endereço em X-Forwarded-For. */
   proxies: Math.max(0, Math.trunc(Number(env.PROXIES ?? 1)) || 0)
 };
