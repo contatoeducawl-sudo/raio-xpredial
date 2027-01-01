@@ -397,7 +397,8 @@ rota('GET', '/api/predios/:id/relatorio/:periodo', async ({ u, q, url, req, res 
   if (u.perfil !== 'admin' && !await cobranca.temAcesso(u.cliente_id)) await exigirResponsavel(u);
   exigirPeriodo(q.periodo);
   limitar('rel:' + u.id, 30, 10);
-  const { pdfs } = await gerar(p, q.periodo), n = Math.min(pdfs.length, Math.max(1, Math.trunc(Number(url.searchParams.get('parte'))) || 1));
+  const de = u.perfil === 'admin' ? 'WL Educação' : u.perfil === 'adm' ? (await clienteDe(u.cliente_id)).nome : p.nome, quem = u.nome && u.nome !== de ? `${u.nome} (${de})` : de;
+  const { pdfs } = await gerar(p, q.periodo, `baixado por ${quem}`), n = Math.min(pdfs.length, Math.max(1, Math.trunc(Number(url.searchParams.get('parte'))) || 1));
   enviar(req, res, 200, pdfs[n - 1], 'application/pdf', { 'Cache-Control': 'private, no-store', 'X-Partes': String(pdfs.length), 'Content-Disposition': `attachment; filename="${arquivoDe(p, q.periodo, n - 1, pdfs.length)}"` });
 });
 rota('GET', '/api/meus-predios', async ({ u }) => { await exigirResponsavel(u); return (await prediosDe(u)).map(p => p.id); });
