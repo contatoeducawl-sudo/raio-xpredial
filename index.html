@@ -1056,7 +1056,7 @@ figure.ph.lx{cursor:none;touch-action:pan-y}.len{position:absolute;left:0;top:0;
 
   <section class="band dsc" id="descida" aria-label="Descida pelo prédio"><div class="dsw" id="dsw"><div class="dsp">
     <canvas id="dsc" aria-hidden="true"></canvas>
-    <div class="dsh"><h2>Desça pelo prédio, sistema por sistema</h2><p>Role a página para descer da cobertura ao subsolo. Arraste o prédio para girar.</p></div>
+    <div class="dsh"><h2>Desça pelo prédio, sistema por sistema</h2><p>Role a página para descer da cobertura ao subsolo. Arraste com o mouse para girar o prédio.</p></div>
     <div class="dsk" id="dsk"></div>
     <div class="dsl" id="dsl" role="group" aria-label="Paradas da descida"></div>
     <div class="dsj"><button type="button" id="dsg">Parar o giro</button><a href="#sistemas">Pular para o catálogo</a></div>
@@ -3435,13 +3435,13 @@ const P=[['Para-raios','#d9c8ff',['spda'],TO+2.5,'O caminho seguro do raio','Cap
 ['Incêndio','#ff6f61',['incendio'],7.5,'Pronto para quando precisar','Hidrantes, extintores, alarme e luz de emergência têm rotina própria, e o AVCB tem aviso antes do vencimento.'],
 ['Portões e câmeras','#7ee08a',['portoes','cftv'],2,'A entrada do prédio','Sensores dos portões, câmeras e interfonia são testados em sequência, com registro do que falhou.'],
 ['Bombas e gerador','#5db7ff',['bombas','gerador'],-4,'O subsolo que ninguém visita','Rodízio das bombas, teste de partida do gerador e poço de drenagem. É aqui que a falta de rotina custa mais.']];
-const M=P.length-1;let W=0,H=0,alvo=0,pos=0,tm=0,ult=0,raf=0,vis=false,at=-1,giro=-.62,gira=!calmo,mao=null,sol=0;
+const M=P.length-1;let W=0,H=0,alvo=0,pos=0,tm=0,ult=0,raf=0,vis=false,at=-1,giro=-.62,incl=.3,gira=!calmo,mao=null,sol=0;
 $('dsl').innerHTML='<span class="dsv" id="dsv" aria-hidden="true"></span>'+P.map((x,i)=>`<button type="button" data-i="${i}" style="--c:${x[1]}"><span>${x[0]}</span></button>`).join('');
 const faixa=()=>wr.offsetHeight-wr.firstElementChild.offsetHeight,topo=()=>document.querySelector('.top').offsetHeight;
 const card=i=>{if(i===at)return;at=i;const x=P[i],c=CAT.filter(k=>x[2].includes(k.id)),r=c.reduce((a,k)=>a+k.a.length,0),d=c.reduce((a,k)=>a+k.d.length,0),el=$('dsk');el.style.setProperty('--c',x[1]);el.classList.remove('tr');el.innerHTML=`<h3>${x[4]}</h3><p>${x[5]}</p><ul><li><b>${r}</b>rotinas no plano</li>${d?`<li><b>${d}</b>${d>1?'documentos':'documento'} <i>com vencimento</i></li>`:''}</ul><button type="button" data-k="${x[2][0]}">Ver as rotinas</button>`;void el.offsetWidth;el.classList.add('tr');$('dsl').querySelectorAll('button').forEach((b,k)=>k===i?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current'))};
 const des=()=>{if(!W){const d=Math.min(2,devicePixelRatio||1);W=cv.clientWidth;H=cv.clientHeight;if(!W)return;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0)}g.clearRect(0,0,W,H);
  /* o prédio aparece sempre inteiro: a escala sai do espaço livre entre o título, o cartão e as paradas */
- const cel=W<900,i0=Math.min(M-1,Math.floor(pos)),f=pos-i0,yS=P[i0][3]+(P[i0+1][3]-P[i0][3])*f,ang=giro,inc=.3,ca=Math.cos(ang),sa=Math.sin(ang),ci=Math.cos(inc),si=Math.sin(inc),D=110,T0=cel?92:26,B0=cel?$('dsk').offsetHeight+24:26,L0=cel?10:Math.max(W*.05,16)+400,R0=cel?52:Math.max(W*.05,16)+150,es=Math.min((H-T0-B0)/((TO+12.4)*ci+19*si),(W-L0-R0)/27),CX=L0+(W-L0-R0)/2,CY=T0+(H-T0-B0)/2,cy=(TO+.4)/2;
+ const cel=W<900,i0=Math.min(M-1,Math.floor(pos)),f=pos-i0,yS=P[i0][3]+(P[i0+1][3]-P[i0][3])*f,ang=giro,inc=incl,ca=Math.cos(ang),sa=Math.sin(ang),ci=Math.cos(inc),si=Math.sin(inc),D=110,T0=cel?92:26,B0=cel?$('dsk').offsetHeight+24:26,L0=cel?10:Math.max(W*.05,16)+400,R0=cel?52:Math.max(W*.05,16)+150,es=Math.min((H-T0-B0)/((TO+12.4)*ci+19*si),(W-L0-R0)/27),CX=L0+(W-L0-R0)/2,CY=T0+(H-T0-B0)/2,cy=(TO+.4)/2;
  const w=i=>Math.max(0,1-Math.abs(pos-i)*1.5),al=w,gl=cel?.8:1;
  const pj=(x,y,z)=>{const X=x*ca-z*sa,Z=x*sa+z*ca,Y=(y-cy)*ci-Z*si,d=Z*ci+(y-cy)*si,k=D/(D+d);return[CX+X*es*k,CY-Y*es*k]};
  const tr=(p,fe)=>{g.beginPath();p.forEach((q,i)=>{const k=pj(...q);i?g.lineTo(k[0],k[1]):g.moveTo(k[0],k[1])});if(fe)g.closePath()};
@@ -3480,7 +3480,7 @@ const roda=t=>{raf=0;const d=Math.min(50,ult?t-ult:16);ult=t;tm+=d;if(!mao){if(g
 addEventListener('scroll',()=>{if(vis){mede();pede()}},{passive:true});new ResizeObserver(()=>{W=0;if(vis){mede();pede()}}).observe(cv);new IntersectionObserver(x=>{vis=x[x.length-1].isIntersecting;if(vis){mede();pede()}}).observe(wr);document.addEventListener('visibilitychange',pede);card(0);
 /* giro: sozinho, arrastando com o mouse ou o dedo, e com botão para parar */
 const bg=$('dsg'),rot=()=>{bg.textContent=gira?'Parar o giro':'Girar o prédio'};rot();bg.addEventListener('click',()=>{gira=!gira;sol=0;rot();pede()});
-cv.addEventListener('pointerdown',e=>{if(e.button)return;mao=[e.clientX,e.timeStamp];sol=0;cv.setPointerCapture(e.pointerId)});cv.addEventListener('pointermove',e=>{if(!mao)return;const x=(mao[0]-e.clientX)*.008,t=Math.max(8,e.timeStamp-mao[1]);giro+=x;sol=calmo?0:Math.max(-.004,Math.min(.004,x/t));mao=[e.clientX,e.timeStamp];pede()});['pointerup','pointercancel'].forEach(n=>cv.addEventListener(n,e=>{if(mao&&e.timeStamp-mao[1]>90)sol=0;mao=null;pede()}));
+cv.addEventListener('pointerdown',e=>{if(e.button)return;mao=[e.clientX,e.timeStamp,e.clientY];sol=0;if(gira){gira=false;rot()}cv.setPointerCapture(e.pointerId)});cv.addEventListener('pointermove',e=>{if(!mao)return;const x=(mao[0]-e.clientX)*.008,t=Math.max(8,e.timeStamp-mao[1]);giro+=x;sol=calmo?0:Math.max(-.004,Math.min(.004,x/t));if(e.pointerType==='mouse')incl=Math.min(.7,Math.max(.06,incl+(e.clientY-mao[2])*.004));mao=[e.clientX,e.timeStamp,e.clientY];pede()});['pointerup','pointercancel'].forEach(n=>cv.addEventListener(n,e=>{if(mao&&e.timeStamp-mao[1]>90)sol=0;mao=null;pede()}));
 $('dsl').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(!b)return;irN++;scrollTo({top:scrollY+wr.getBoundingClientRect().top-topo()+faixa()*b.dataset.i/M,behavior:calmo?'auto':'smooth'})});
 $('dsk').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;const n=CAT.find(c=>c.id===b.dataset.k).n,d=[...document.querySelectorAll('#sysgrid details')].find(x=>x.querySelector('b').textContent===n);if(!d)return;const q=$('bscq');if(q.value){q.value='';q.dispatchEvent(new Event('input'))}d.open=true;irPara(d);d.classList.add('psalvo');setTimeout(()=>d.classList.remove('psalvo'),2600)})})();
 /* central de ocorrências: o caminho de um problema, visto por quem participa */
