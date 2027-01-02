@@ -137,6 +137,7 @@ await teste('código do servidor, configuração e segredos não são entregues 
     const r = await x.get(u); assert.ok(r.st >= 400 && r.st < 500, u + ' ' + r.st); }
   /* fetch arruma o caminho antes de mandar; aqui vai cru */
   const cru = p => new Promise((s, n) => http.get({ host: '127.0.0.1', port: PORTA, path: p }, r => { r.resume(); s(r.statusCode); }).on('error', n));
+  { const r = await fetch(SITE + '/img/anima-1-levantamento.svg'); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /^image\/svg/); assert.match(r.headers.get('content-security-policy'), /script-src-attr 'none'/); }
   for (const p of ['/img/../package.json', '/vendor/../servidor/config.mjs', '/../../etc/passwd', '//etc/passwd', '/img/..\\package.json']) assert.ok([400, 404].includes(await cru(p)), p);
 });
 await teste('pedido vindo de outro site é recusado', async () => {
