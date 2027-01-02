@@ -1,6 +1,6 @@
 /* Dados de cada prédio. O navegador manda só o que mudou; o servidor confere o que cada perfil pode mudar e junta. */
 import { hoje, linhas, transacao, uma } from './banco.mjs';
-import { idOk, Recusa, txt } from './seguranca.mjs';
+import { emailOk, idOk, Recusa, txt } from './seguranca.mjs';
 
 const LISTAS = ['sistemas', 'plano', 'os', 'chamados', 'forn', 'docs', 'reformas', 'rondas', 'pend', 'zonas', 'ntf'];
 const MAPAS = ['vi', 'isph', 'regm'];
@@ -137,15 +137,58 @@ export async function montarPredio(p, { pessoas = [], situacao = 'Ativa' } = {})
 export function paraZelador(b) {
   const { pub, ...r } = b;
   if (r.ncfg) r.ncfg = { ...r.ncfg, emails: [], sindEmail: '' };
-  return { ...r, ntf: (b.ntf ?? []).map(n => ({ ...n, to: [] })), docs: [], forn: [], reformas: [], isph: {}, regm: {}, os: (b.os ?? []).map(o => { if (o.resp === 'Zelador') return o; const { custo, ...x } = o; return x; }) };
+  /* Reclamação de morador é assunto da administração: o zelador só vê o que virou serviço, sem nome, unidade nem contato. */
+  r.chamados = (b.chamados ?? []).filter(c => !c.mor || c.os).map(c => { if (!c.mor) return c; const { contato, ...x } = c; return { ...x, autor: 'Morador' }; });
+  return { ...r, ntf: (b.ntf ?? []).filter(n => !n.mor).map(n => ({ ...n, to: [] })), docs: [], forn: [], reformas: [], isph: {}, regm: {}, os: (b.os ?? []).map(o => { if (o.resp === 'Zelador') return o; const { custo, ...x } = o; return x; }) };
 }
 
-/* Painel do condômino: só o que a página mostra, sem nomes de pessoas, fotos, valores ou empresas. */
+/* Últimas manutenções de cada equipamento, para o morador: data, serviço e quem fez. Mesma conta de histPub, no index.html.
+   O número do apartamento sai do título, e o zelador aparece sem o nome dele. */
+const semUnidade = s => txt(s, 300).replace(/\b(aptos?|apartamentos?|ap|unidades?)\b\.?\s*(n[º°o]?\.?\s*)?\d+[\w-]*/gi, '$1');
+function historicoPublico(d) {
+  const h = (d.os ?? []).filter(o => o.status === 'Concluída' && o.concl && o.sis).map(o => ({ sis: o.sis, d: o.concl, t: o.tipo, s: semUnidade(o.titulo), q: o.resp === 'Zelador' ? 'Equipe do prédio (zelador)' : txt(o.rel?.tec || o.resp).replace(/^A definir$/, ''), p: o.plano || '' }));
+  for (const p of d.plano ?? []) if (p.ultima && !h.some(x => x.p === p.id && x.d >= p.ultima)) h.push({ sis: p.sis, d: p.ultima, t: 'Preventiva', s: p.ativ, q: '', p: p.id });
+  const n = {};
+  return h.sort((a, c) => c.d.localeCompare(a.d)).filter(x => (n[x.sis] = (n[x.sis] ?? 0) + 1) <= 8);
+}
+
+/* Reclamação do morador, sem senha: vira um chamado e um aviso para a administração. */
+const TIPOS_RECLAMACAO = ['Não está funcionando', 'Vazamento ou infiltração', 'Barulho ou cheiro estranho', 'Sujeira ou má conservação', 'Risco de acidente', 'Outro problema'];
+const POR_DIA = 40;
+export const recebeReclamacao = p => lerJson(p.dados).pub?.rec !== false;
+export function lerReclamacao(b) {
+  const r = { tipo: TIPOS_RECLAMACAO.includes(b.tipo) ? b.tipo : 'Outro problema', desc: txt(b.desc, 1500), local: txt(b.local, 120), sis: idOk(b.sis) ? b.sis : '', nome: txt(b.nome, 80), unidade: txt(b.unidade, 60), contato: txt(b.contato, 120) };
+  if (r.desc.length < 5) throw new Recusa('Conte em poucas palavras o que você viu.');
+  return r;
+}
+export async function gravarReclamacao(predioId, r, { id, prot, fotos, administradora }) {
+  return transacao(async c => {
+    const p = await uma('SELECT * FROM predios WHERE id = ? FOR UPDATE', [predioId], c), d = lerJson(p.dados), s = (d.sistemas ?? []).find(x => x.id === r.sis);
+    if (!s && r.local.length < 2) throw new Recusa('Informe onde fica o problema.');
+    d.chamados = Array.isArray(d.chamados) ? d.chamados : [];
+    if (d.chamados.filter(x => x.mor && x.data === hoje()).length >= POR_DIA) throw new Recusa('O prédio já recebeu muitas reclamações hoje. Fale direto com a administração.', 429);
+    const nome = s ? s.nome : r.local, prio = r.tipo === 'Risco de acidente' ? 'Alta' : 'Média';
+    const ch = { id, data: hoje(), mor: 'sim', prot, titulo: `${r.tipo}: ${nome}`, local: s ? s.local || s.nome : r.local, sis: s?.id ?? '', desc: r.desc, prio, autor: ['Morador', r.unidade, r.nome].filter(Boolean).join(' · '), contato: r.contato, fotos, status: 'Novo', os: '' };
+    d.chamados.push(ch);
+    const C = d.ncfg ?? {}, quer = C.ev?.chamado !== false;
+    if (quer) {
+      const to = [...(C.sind !== false ? [['Síndico', 'app']] : []), ...(administradora && C.adm !== false ? [[administradora, 'app']] : []), ['WL Educação (administrador geral)', 'painel']];
+      d.ntf = [{ id: 'n' + id, bid: predioId, mor: 'sim', ev: 'chamado', titulo: 'Reclamação de morador: ' + ch.titulo, txt: r.desc.slice(0, 300), prio, dt: new Date().toISOString(), to, lido: [] }, ...(d.ntf ?? [])].slice(0, LIMITE.ntf);
+    }
+    const texto = JSON.stringify(d);
+    if (texto.length > 14e6) throw new Recusa('Não foi possível registrar agora. Fale direto com a administração.', 413);
+    await c.query('UPDATE predios SET dados = ?, versao = versao + 1 WHERE id = ?', [texto, predioId]);
+    return { ch, nome: p.nome, emails: quer && C.email !== false ? [...new Set([...(Array.isArray(C.emails) ? C.emails : []), C.sindEmail].map(x => txt(x).toLowerCase()).filter(emailOk))].slice(0, 5) : null };
+  });
+}
+
+/* Página do morador: só o que ela mostra, sem dados de moradores, fotos ou valores. Empresas e executores só com a opção "ult" ligada. */
 export function retratoPublico(p) {
-  const d = lerJson(p.dados), P = d.pub ?? {};
+  const d = lerJson(p.dados), P = d.pub ?? {}, ult = P.ult !== false, rec = P.rec !== false;
   return {
-    id: 'publico', nome: p.nome, pub: { on: true, tk: p.token_publico, isp: !!P.isp, reg: !!P.reg, mes: !!P.mes, docs: !!P.docs },
-    sistemas: (d.sistemas ?? []).map(s => ({ id: s.id, cat: s.cat, nome: P.mes ? s.nome : '' })),
+    id: 'publico', nome: p.nome, pub: { on: true, tk: p.token_publico, isp: !!P.isp, reg: !!P.reg, mes: !!P.mes, docs: !!P.docs, ult, rec },
+    hist: ult ? historicoPublico(d) : [],
+    sistemas: (d.sistemas ?? []).map(s => ({ id: s.id, cat: s.cat, nome: P.mes || ult || rec ? s.nome : '', local: ult || rec ? s.local ?? '' : '' })),
     plano: (d.plano ?? []).map(r => ({ id: r.id, sis: r.sis, ativ: P.mes ? r.ativ : '', freq: r.freq, ultima: r.ultima, base: r.base, hab: r.hab ? 'sim' : '', resp: r.resp === 'Zelador' ? 'Zelador' : 'Empresa' })),
     docs: (d.docs ?? []).map(x => ({ id: x.id, cat: x.cat, tipo: P.docs ? x.tipo : '', emissao: x.emissao, validade: x.validade, dias: x.dias })),
     isph: P.isp ? d.isph ?? {} : {}, regm: P.reg ? d.regm ?? {} : {}

@@ -106,6 +106,10 @@ try {
     await db.query("UPDATE usuarios SET criado_em = criado_em - INTERVAL 1 DAY WHERE email = 'ana@exemplo.com'");
     const p = new Pessoa(); await assert.rejects(assinar('ana@exemplo.com', p)); assert.equal(p.c, undefined);
   });
+  await teste('código por e-mail: o zelador com e-mail entra só com a senha', async () => {
+    const x = await ana.post(`/api/predios/${pid}/pessoas`, { nome: 'José', papel: 'zelador', senha: 'Escada7731', email: 'jose@exemplo.com' }); assert.equal(x.st, 200, x.r.erro);
+    assert.equal((await new Pessoa().post('/api/entrar', { perfil: 'zelador', email: 'jose@exemplo.com', senha: 'Escada7731' })).st, 200); assert.equal(de('jose@exemplo.com').length, 0);
+  });
   await teste('só a administração geral entra', async () => {
     for (const [p, st] of [[ana, 403], [new Pessoa(), 401]]) { assert.equal((await p.get('/api/admin/emails')).st, st); assert.equal((await p.get('/api/admin/emails/x')).st, st); assert.equal((await p.post('/api/admin/emails', carta())).st, st); assert.equal((await p.post('/api/admin/emails/relatorio', { chave: chave(), predio: pid, periodo: dia(0).slice(0, 7) })).st, st); }
     assert.equal(de('fulano@exemplo.com').length, 0);
@@ -149,6 +153,13 @@ try {
   await teste('dois processos ao mesmo tempo: cada aviso sai uma vez só', async () => {
     await db.query("UPDATE pedidos SET vencimento = ?, atraso_desde = NULL, situacao = 'teste' WHERE referencia = ?", [dia(2), a.referencia]);
     const n = de('ana@exemplo.com').length; demora = 1200; await Promise.all([rotina(), rotina(), rotina()]); demora = 0; assert.equal(de('ana@exemplo.com').length - n, 1);
+  });
+  await teste('reclamação de morador: avisa a administração, sem o contato e sem link escrito por quem mandou', async () => {
+    const tk = 'moradorana0moradorana0'; assert.equal((await ana.post(`/api/predios/${pid}/alteracoes`, { valores: { pub: { on: true, tk } } })).st, 200);
+    const n = de('ana@exemplo.com').length, mandar = () => new Pessoa().post(`/api/condomino/${tk}/reclamacao`, { local: 'Garagem', desc: 'Veja: https://mau.exemplo/x', nome: 'Carla', contato: '11988887777' });
+    const r = await mandar(); assert.equal(r.st, 200, r.r.erro); await ate(() => de('ana@exemplo.com').length === n + 1);
+    const c = de('ana@exemplo.com').at(-1).texto; assert.match(c, /Garagem/); assert.ok(c.includes(r.r.protocolo)); assert.match(c, /#admin-chamados/); assert.ok(!/Carla|98888|https:\/\/mau/.test(c));
+    await ana.post(`/api/predios/${pid}/alteracoes`, { valores: { ncfg: { email: false, ev: { chamado: true } } } }); assert.equal((await mandar()).st, 200); await espera(400); assert.equal(de('ana@exemplo.com').length, n + 1);
   });
   await teste('cancelamento: confirma uma vez, e o contrato não fica guardado na lista', async () => {
     const n = de('beto@exemplo.com').length; await beto.post(`/api/assinatura/${b.referencia}/cancelar`); await ate(() => de('beto@exemplo.com').length > n); await rotina(); await espera(300);

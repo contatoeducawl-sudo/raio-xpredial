@@ -8,7 +8,8 @@ import { Recusa } from './seguranca.mjs';
 
 const MINUTOS = 10, TENTATIVAS = 5, ENVIOS = 5, JANELA = 15, ESPERA = 30;
 /* ENTRADA_EMAIL=desligada é a saída de emergência, se o e-mail da hospedagem parar e ninguém conseguir entrar. */
-export const pedeCodigo = u => !!u.email && !u.duas_etapas && config.entradaEmail && ligado();
+/* O código protege o painel da administração. O zelador entra só com a senha, pelo e-mail ou pelo código do prédio. */
+export const pedeCodigo = u => !!u.email && u.perfil !== 'zelador' && !u.duas_etapas && config.entradaEmail && ligado();
 const resumo = (u, c) => createHmac('sha256', config.segredoSite).update(`entrada:${u.id}:${c}`).digest('hex');
 const escondido = e => { const [n, d] = e.split('@'); return `${n.slice(0, 2)}***@${d}`; };
 

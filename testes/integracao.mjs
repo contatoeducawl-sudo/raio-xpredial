@@ -227,7 +227,7 @@ try {
     const A = cadastro('x@exemplo.com').aceite; for (const m of [{ ok: false }, { dia: 0 }, { dia: 29 }, { dia: 'x' }, { end: '' }]) assert.equal((await assinar('contrato@exemplo.com', { documento: cnpj(70), aceite: { ...A, ...m } }))[1].st, 400, JSON.stringify(m));
     const [p, r] = await assinar('contrato@exemplo.com', { documento: cnpj(70), torres: [torre(90), torre(150, 'Torre B')] }); assert.equal(r.st, 200, r.erro);
     assert.equal(r.assinatura.vencimento.slice(8), '10'); // a primeira mensalidade cai no dia escolhido
-    const e = await p.get('/api/estado'), a = e.clientes[0].aceite; assert.equal(a.ver, '2.2'); assert.match(a.hash, /^[0-9a-f]{64}$/); assert.equal(a.q.valor, 295.82); assert.equal(a.q.dia, 10); assert.deepEqual(a.q.torres.map(t => t.unid), [90, 150]); assert.ok(a.q.teste && a.q.venc);
+    const e = await p.get('/api/estado'), a = e.clientes[0].aceite; assert.equal(a.ver, '2.3'); assert.match(a.hash, /^[0-9a-f]{64}$/); assert.equal(a.q.valor, 295.82); assert.equal(a.q.dia, 10); assert.deepEqual(a.q.torres.map(t => t.unid), [90, 150]); assert.ok(a.q.teste && a.q.venc);
     await p.post(`/api/predios/${e.predios[0].id}/torres`, { torres: [torre(90)] }); assert.equal((await p.get('/api/estado')).clientes[0].aceite.q.torres.length, 2); // mudar depois não altera o contrato aceito
   });
 

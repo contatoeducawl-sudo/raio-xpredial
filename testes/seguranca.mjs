@@ -156,6 +156,52 @@ await teste('comandos de banco nos campos não têm efeito e nada derruba o serv
   await B.s.post(`/api/predios/${B.p}/alteracoes`, '{"mapas":{"vi":{"__proto__":{"perfil":"admin"}}},"valores":{"__proto__":{"perfil":"admin"}}}');
   assert.equal((await B.s.get('/api/admin/seguranca')).st, 403); assert.equal((await dona.get('/api/estado')).st, 200);
 });
+await teste('zelador entra pelo e-mail ou pelo código do prédio; o e-mail não aparece na tela de entrada', async () => {
+  const e = 'ze1@exemplo.com', entrar = b => new Pessoa().post('/api/entrar', { perfil: 'zelador', senha: 'Escada7731', ...b });
+  assert.equal((await entrar({ email: e })).st, 401);
+  for (const q of [A.z, B.s, B.a]) assert.ok([403, 404].includes((await q.post(`/api/pessoas/${A.zid}/email`, { email: 'mau@exemplo.com' })).st));
+  assert.equal((await A.s.post(`/api/pessoas/${A.zid}/email`, { email: 'nada' })).st, 400); assert.equal((await A.s.post(`/api/pessoas/${A.sid}/email`, { email: 'x@exemplo.com' })).st, 400);
+  assert.equal((await A.s.post(`/api/pessoas/${A.zid}/email`, { email: 'dona@exemplo.com' })).st, 409);
+  const l = await A.s.post(`/api/pessoas/${A.zid}/email`, { email: 'Ze1@Exemplo.com ' }); assert.equal(l.st, 200, l.erro); assert.equal(l.find(x => x.id === A.zid).email, e);
+  assert.equal((await entrar({ email: e })).st, 200); assert.equal((await entrar({ codigo: A.codigo, pessoa: A.zid })).st, 200);
+  assert.equal((await entrar({ email: e, senha: 'Errada7731' })).st, 401); assert.equal((await entrar({ email: e, perfil: 'sindico' })).st, 401);
+  assert.ok(!(await new Pessoa().post('/api/entrada/predio', { codigo: A.codigo })).texto.includes('@')); assert.ok(!(await A.z.get('/api/estado')).texto.includes('ze1@'));
+  assert.equal((await A.s.post(`/api/predios/${A.p}/pessoas`, { nome: 'Outro', papel: 'zelador', senha: 'Escada7731', email: e })).st, 409);
+  assert.equal((await A.s.post(`/api/predios/${A.p}/pessoas`, { nome: 'Outro', papel: 'sindico', senha: 'Escada7731', email: 's@exemplo.com' })).st, 400);
+  assert.equal((await A.s.post(`/api/pessoas/${A.zid}/email`, { email: '' })).st, 200); assert.equal((await entrar({ email: e })).st, 401); assert.equal((await entrar({ codigo: A.codigo, pessoa: A.zid })).st, 200);
+});
+await teste('página do morador: última manutenção e quem fez, sem senha e sem dado a mais', async () => {
+  const x = new Pessoa(), tk = 'morador0morador0b', alt = (q, m) => q.s.post(`/api/predios/${B.p}/alteracoes`, m), pub = { tk, isp: true, reg: true, mes: false, docs: true };
+  assert.equal((await alt(B, { listas: { os: { ups: [
+    { id: 'm1', num: 'OS-9', titulo: 'Vazamento no apto 1502', sis: 's1', tipo: 'Corretiva', status: 'Concluída', concl: '2026-12-20', resp: 'Hidro Ltda', custo: 999, notas: 'segredo interno', rel: { tec: 'Hidro Ltda', prof: 'Fulano', fotos: [] } },
+    { id: 'm2', num: 'OS-8', titulo: 'Limpeza do poço', sis: 's1', tipo: 'Preventiva', status: 'Concluída', concl: '2026-12-10', resp: 'Zelador', rel: { tec: 'José da Silva' } }] } }, valores: { pub: { ...pub, on: false } } })).st, 200);
+  assert.equal((await x.get('/api/condomino/' + tk)).st, 404); assert.equal((await x.post(`/api/condomino/${tk}/reclamacao`, { desc: 'Porta com defeito', sis: 's1' })).st, 404);
+  await alt(B, { valores: { pub: { ...pub, on: true } } });
+  const r = await x.get('/api/condomino/' + tk);
+  assert.deepEqual(r.hist.slice(0, 2).map(h => [h.d, h.s, h.q]), [['2026-12-20', 'Vazamento no apto', 'Hidro Ltda'], ['2026-12-10', 'Limpeza do poço', 'Equipe do prédio (zelador)']]);
+  for (const s of ['1502', 'José', 'Fulano', 'segredo', '999', 'custo', 'chamados', '91234']) assert.ok(!r.texto.includes(s), s);
+  await alt(B, { valores: { pub: { ...pub, on: true, ult: false, rec: false } } });
+  const f = await x.get('/api/condomino/' + tk); assert.deepEqual(f.hist, []); assert.ok(!f.texto.includes('Hidro'));
+  assert.equal((await x.post(`/api/condomino/${tk}/reclamacao`, { desc: 'Porta com defeito', sis: 's1' })).st, 403);
+  await alt(B, { valores: { pub: { ...pub, on: true, ult: true, rec: true } } });
+});
+await teste('reclamação do morador: chega só à administração e não deixa passar lixo', async () => {
+  const tk = 'morador0morador0b', u = `/api/condomino/${tk}/reclamacao`, x = new Pessoa(), foto = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64');
+  const r = await x.post(u, { tipo: 'Risco de acidente', desc: 'Porta prendendo ' + XSS, sis: 's1', nome: 'Carla Moradora', unidade: 'Apto 77', contato: '11 98888-7777', fotos: [foto], status: 'Encerrado', prio: 'Baixa', autor: 'Síndico' });
+  assert.equal(r.st, 200, r.erro); assert.match(r.protocolo, /^[A-Z2-9]{6}$/);
+  const c = (await B.s.get('/api/estado')).predios[0].chamados.find(y => y.prot === r.protocolo);
+  assert.equal(c.status, 'Novo'); assert.equal(c.prio, 'Alta'); assert.equal(c.autor, 'Morador · Apto 77 · Carla Moradora'); assert.equal(c.contato, '11 98888-7777'); assert.equal(c.titulo, 'Risco de acidente: Elevadores');
+  assert.equal((await fetch(SITE + '/' + c.fotos[0])).status, 401); assert.equal((await fetch(SITE + '/' + c.fotos[0], { headers: { Cookie: B.s.c } })).status, 200);
+  const z = await B.z.get('/api/estado'); for (const s of ['Carla', '98888', 'Porta prendendo', r.protocolo]) assert.ok(!z.texto.includes(s), s);
+  assert.ok(!(await A.s.get('/api/estado')).texto.includes('Carla')); assert.ok(!(await x.get('/api/condomino/' + tk)).texto.includes('Carla'));
+  /* virou serviço: o zelador vê o problema, sem saber quem reclamou */
+  await B.s.post(`/api/predios/${B.p}/alteracoes`, { listas: { chamados: { ups: [{ ...c, status: 'Convertido em OS', os: 'o2' }] } } });
+  const z2 = await B.z.get('/api/estado'); assert.ok(z2.texto.includes('Porta prendendo')); for (const s of ['Carla', '98888', 'Apto 77']) assert.ok(!z2.texto.includes(s), s);
+  for (const b of [{}, { desc: 'x' }, { desc: 'sem lugar nenhum' }, { desc: { a: 1 }, sis: ['s1'], fotos: 'x', local: [1] }, { desc: 'foto falsa', sis: 's1', fotos: ['data:text/html;base64,AAAA'] }, { desc: 'foto falsa', sis: 's1', fotos: ['data:image/jpeg;base64,PHNjcmlwdD4='] }]) { const y = new Pessoa(), q = await y.post(u, b); assert.ok(q.st >= 400 && q.st < 500, JSON.stringify(b) + q.st); }
+  assert.equal((await new Pessoa().post(u, { desc: 'de outro site', sis: 's1' }, { Origin: 'https://mau.exemplo' })).st, 403);
+  const y = new Pessoa(); let st = 0; for (let i = 0; i < 11; i++) st = (await y.post(u, { desc: 'repetida demais', sis: 's1' })).st; assert.equal(st, 429);
+  const tot = JSON.parse((await um('SELECT dados FROM predios WHERE id = ?', [B.p])).dados).chamados.filter(k => k.mor).length; assert.equal(tot, 11);
+});
 await teste('envio de arquivo: só foto e PDF de verdade, e só quem é do prédio abre', async () => {
   const d = (t, b) => `data:${t};base64,${Buffer.from(b).toString('base64')}`;
   for (const x of [d('text/html', '<script>1</script>'), d('image/svg+xml', '<svg onload=1>'), d('image/png', '<script>1</script>'), d('application/pdf', 'MZ'), 'x', null, {}]) assert.equal((await A.s.post('/api/arquivos', { predio: A.p, dados: x })).st, 400);

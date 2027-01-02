@@ -15,7 +15,7 @@ import { avisarPagamentos, diaDaExclusao, modelosDe, rotinaDeEncerramento } from
 import { arquivoDe, gerar, nomeDoPeriodo, periodoInteiro, reenviar, rotinaDeRelatorios, segundaDe } from './relatorios.mjs';
 import { avisar, conferirCorreio, mandar, mandarTeste, ligado as emailLigado } from './correio.mjs';
 import { DESCONTO_DEMAIS, DIAS_TESTE, FAIXAS, montarCarrinho } from './produtos.mjs';
-import { dadosIniciais, gravarAlteracoes, gravarTorres, lerJson, lerTorres, montarPredio, paraZelador, retratoPublico } from './predios.mjs';
+import { dadosIniciais, gravarAlteracoes, gravarReclamacao, gravarTorres, lerJson, lerReclamacao, lerTorres, montarPredio, paraZelador, recebeReclamacao, retratoPublico } from './predios.mjs';
 import { devolverPredio, DIAS_COPIA, fotosDoMes, listarCopias, mesesDeFotos, paraBaixar, prediosDaCopia, rotinaDeCopias } from './copias.mjs';
 import { guardarArquivo, lerArquivo, prepararPasta } from './arquivos.mjs';
 
@@ -126,7 +126,8 @@ async function cuidaDePessoas(u, predioId) {
 
 /* ---------- montagem do que a tela recebe ---------- */
 const ST = { teste: 'Teste', ativa: 'Ativa', paga: 'Ativa', atrasada: 'Em atraso', vencida: 'Em atraso', aguardando: 'Aguardando pagamento', cancelada: 'Cancelada' };
-const pessoasDe = async id => (await linhas("SELECT id, nome, funcao AS papel FROM usuarios WHERE predio_id = ? AND removido_em IS NULL ORDER BY perfil = 'zelador', criado_em", [id]));
+/* O e-mail só vai para quem cuida dos acessos. A tela de entrada, que é aberta, nunca o recebe. */
+const pessoasDe = async (id, comEmail = false) => (await linhas(`SELECT id, nome, funcao AS papel${comEmail ? ", IF(perfil = 'zelador', COALESCE(email, ''), '') AS email" : ''} FROM usuarios WHERE predio_id = ? AND removido_em IS NULL ORDER BY perfil = 'zelador', criado_em`, [id]));
 async function clienteParaTela(cli, completo) {
   const p = await cobranca.assinaturaAtual(cli.id), acesso = await cobranca.temAcesso(cli.id), isento = await cobranca.isento(cli.id);
   const st = isento ? (completo ? 'Isento' : 'Ativa') : p ? (acesso ? ST[p.situacao] ?? p.situacao : 'Suspensa') : 'Sem assinatura';
@@ -149,7 +150,7 @@ async function predioParaTela(u, p) {
   return telaDoPredio(u, p, s.st);
 }
 async function telaDoPredio(u, p, situacao) {
-  const b = await montarPredio(p, { pessoas: u.perfil === 'zelador' ? [] : await pessoasDe(p.id), situacao });
+  const b = await montarPredio(p, { pessoas: u.perfil === 'zelador' ? [] : await pessoasDe(p.id, true), situacao });
   return u.perfil === 'zelador' ? paraZelador(b) : b;
 }
 const prediosDe = u => u.perfil === 'admin' ? linhas('SELECT * FROM predios WHERE removido_em IS NULL ORDER BY criado_em')
@@ -202,7 +203,7 @@ function montarAceite(cli, a, req) {
   if (!Number.isInteger(dia) || dia < 1 || dia > 28) throw new Recusa('Escolha o dia de vencimento, de 1 a 28.');
   if (end.length < 5) throw new Recusa('Informe o endereço do contratante.');
   const em = new Date().toISOString(), masc = `***.***.***-${cpf.slice(-2)}`;
-  return JSON.stringify({ nome, cpf: masc, cargo: txt(a.cargo, 80), email: cli.email, prazo: 1, ini: hoje(), fim: hoje(30), data: em, ver: '2.2', ua: txt(req.headers['user-agent'], 200),
+  return JSON.stringify({ nome, cpf: masc, cargo: txt(a.cargo, 80), email: cli.email, prazo: 1, ini: hoje(), fim: hoje(30), data: em, ver: '2.3', ua: txt(req.headers['user-agent'], 200),
     hash: createHash('sha256').update([contrato, termos, cli.id, nome, masc, em, dia, end].join('|')).digest('hex'), dia, end });
 }
 /* Depois da compra: completa o quadro-resumo com o que foi contratado e manda a cópia por e-mail. Vale o que estava combinado na hora do aceite, uma vez só. */
@@ -224,11 +225,30 @@ const pub = { publico: true };
 rota('GET', '/api/estado', ({ u }) => { if (u) cobranca.conferirCliente(u.cliente_id).catch(e => console.error('conferência', e.message)); return estado(u); }, pub);
 rota('GET', '/api/versoes', async ({ u }) => { await exigirAcesso(u); return Object.fromEntries((await prediosDe(u)).map(p => [p.id, p.versao])); });
 rota('GET', '/api/divulgar', async () => (await linhas('SELECT nome, nome_site, logo FROM clientes WHERE divulgar = 1 AND removido_em IS NULL')).map(c => ({ nome: c.nome_site || c.nome, logo: c.logo ? 'api/logo/' + c.logo : '' })), pub);
-rota('GET', '/api/condomino/:tk', async ({ q }) => {
-  const p = await uma('SELECT * FROM predios WHERE token_publico = ? AND removido_em IS NULL', [q.tk]);
-  if (!p || !await cobranca.temAcesso(p.cliente_id)) throw new Recusa('Painel indisponível.', 404);
-  return retratoPublico(p);
-}, pub);
+const predioAberto = async tk => {
+  const p = await uma('SELECT * FROM predios WHERE token_publico = ? AND removido_em IS NULL', [tk]);
+  if (!p || !await cobranca.temAcesso(p.cliente_id)) throw new Recusa('Página indisponível.', 404);
+  return p;
+};
+rota('GET', '/api/condomino/:tk', async ({ q }) => retratoPublico(await predioAberto(q.tk)), pub);
+/* Reclamação pelo QR Code, sem senha. Limites: por endereço de internet (o prédio todo pode usar o mesmo wi-fi) e por prédio. */
+rota('POST', '/api/condomino/:tk/reclamacao', async ({ q, b, req }) => {
+  limitar('recl:' + ipDe(req), 10, 15);
+  const p = await predioAberto(q.tk);
+  if (!recebeReclamacao(p)) throw new Recusa('Este condomínio não recebe reclamações por aqui. Fale direto com a administração.', 403);
+  limitar('reclp:' + p.id, 60, 60);
+  const r = lerReclamacao(b), quem = { id: 'morador', nome: 'Morador (QR Code)', cliente_id: p.cliente_id }, fotos = [];
+  const envio = (Array.isArray(b.fotos) ? b.fotos : []).slice(0, 2);
+  for (const f of envio) if (typeof f !== 'string' || !f.startsWith('data:image/jpeg;base64,') || f.length > 6e5) throw new Recusa('Não foi possível usar esta foto. Tire outra ou envie sem foto.');
+  for (const f of envio) fotos.push('api/arquivos/' + await guardarArquivo(quem, p.cliente_id, p.id, f));
+  const cli = await clienteDe(p.cliente_id), prot = codigoPredio().slice(0, 6);
+  const { ch, nome, emails } = await gravarReclamacao(p.id, r, { id: novoId(), prot, fotos, administradora: cli.tipo === 'Administradora' ? cli.nome : '' });
+  await registrar({ ...quem, id: null }, `Reclamação ${prot} recebida pelo QR Code`, p.id);
+  /* O e-mail não leva o nome nem o contato do morador: isso fica só no painel. Endereço de site escrito por quem está de fora não vira link. */
+  const semLink = s => s.replace(/https?:\/\//gi, '');
+  for (const [i, para] of (emails?.length ? emails : emails ? [cli.email] : []).entries()) avisar(p.cliente_id, `reclamacao:${ch.id}:${i}`, para, `Reclamação de morador: ${nome}`, `Um morador do ${nome} enviou uma reclamação pelo QR Code.\n\n${semLink(ch.titulo)}\nLocal: ${semLink(ch.local)}\nNúmero: ${prot}\n\n${semLink(ch.desc)}\n\nAbrir o chamado: ${config.site}/#admin-chamados`).catch(e => console.error('aviso de reclamação', e.message));
+  return { protocolo: prot };
+}, { publico: true, max: 1.3e6 });
 
 /* E-mail para o dono da conta quando algo sensível acontece nela. Nunca segura nem derruba a entrada. */
 const quando = () => new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
@@ -456,13 +476,25 @@ rota('POST', '/api/predios/:id/remover', async ({ u, q }) => {
 rota('POST', '/api/registro', async ({ u, b }) => { limitar('reg:' + u.id, 300, 10); if (b.predio) await predioDe(u, b.predio); await registrar(u, txt(b.acao, 300), b.predio || null); return { ok: true }; });
 
 /* pessoas */
+/* O zelador pode entrar pelo e-mail dele ou pelo código do prédio. O e-mail é opcional. */
+const emailDoZelador = (perfil, v) => {
+  const e = txt(v).toLowerCase();
+  if (!e) return null;
+  if (perfil !== 'zelador') throw new Recusa('O e-mail de entrada aqui é só para o zelador e a equipe dele.');
+  if (!emailOk(e)) throw new Recusa('E-mail inválido.');
+  return e;
+};
+const EMAIL_EM_USO = 'Este e-mail já é usado em outro acesso. Use outro ou deixe em branco.';
 rota('POST', '/api/predios/:id/pessoas', async ({ u, q, b }) => {
   const p = await cuidaDePessoas(u, q.id), funcao = String(b.papel), nome = txt(b.nome);
   if (!Object.hasOwn(FUNCOES, funcao)) throw new Recusa('Escolha a função.');
   if (!nome) throw new Recusa('Informe o nome.');
-  await criarUsuario(pool, { perfil: FUNCOES[funcao], funcao, clienteId: p.cliente_id, predioId: p.id, nome, senha: await embaralharSenha(exigirSenha(b.senha)) });
+  const email = emailDoZelador(FUNCOES[funcao], b.email);
+  if (email) limitar('email:' + u.id, 30, 15);
+  try { await criarUsuario(pool, { perfil: FUNCOES[funcao], funcao, clienteId: p.cliente_id, predioId: p.id, nome, email, senha: await embaralharSenha(exigirSenha(b.senha)) }); }
+  catch (e) { if (e.extra?.existe) throw new Recusa(EMAIL_EM_USO, 409); throw e; }
   await registrar(u, 'Acesso criado para ' + nome, p.id);
-  return pessoasDe(p.id);
+  return pessoasDe(p.id, true);
 });
 const pessoaDe = async (u, id) => {
   const x = await uma('SELECT * FROM usuarios WHERE id = ? AND predio_id IS NOT NULL AND removido_em IS NULL', [id]);
@@ -470,6 +502,16 @@ const pessoaDe = async (u, id) => {
   await cuidaDePessoas(u, x.predio_id);
   return x;
 };
+rota('POST', '/api/pessoas/:id/email', async ({ u, q, b }) => {
+  const x = await pessoaDe(u, q.id);
+  if (x.perfil !== 'zelador') throw new Recusa('O e-mail de entrada aqui é só para o zelador e a equipe dele.');
+  limitar('email:' + u.id, 30, 15);
+  const email = emailDoZelador(x.perfil, b.email);
+  try { await pool.query('UPDATE usuarios SET email = ? WHERE id = ?', [email, x.id]); }
+  catch (e) { if (e.code === 'ER_DUP_ENTRY') throw new Recusa(EMAIL_EM_USO, 409); throw e; }
+  await registrar(u, `${email ? 'Mudou' : 'Tirou'} o e-mail de entrada de ${x.nome}`, x.predio_id);
+  return pessoasDe(x.predio_id, true);
+});
 rota('POST', '/api/pessoas/:id/senha', async ({ u, q, b }) => {
   const x = await pessoaDe(u, q.id);
   /* Quem perdeu o celular pede uma senha nova a quem cuida dos acessos: a segunda etapa sai junto e a pessoa liga de novo. */
@@ -483,7 +525,7 @@ rota('POST', '/api/pessoas/:id/remover', async ({ u, q }) => {
   if (x.id === u.id) throw new Recusa('Você não pode remover o próprio acesso.');
   await pool.query('UPDATE usuarios SET removido_em = ?, email = NULL WHERE id = ?', [agora(), x.id]);
   await pool.query('DELETE FROM sessoes WHERE usuario_id = ?', [x.id]);
-  await registrar(u, 'Removeu o acesso de ' + x.nome, x.predio_id); return pessoasDe(x.predio_id);
+  await registrar(u, 'Removeu o acesso de ' + x.nome, x.predio_id); return pessoasDe(x.predio_id, true);
 });
 
 /* arquivos */
