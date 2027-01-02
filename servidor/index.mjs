@@ -351,6 +351,27 @@ rota('POST', '/api/minha-verificacao/desligar', async ({ u, b }) => {
   return { ok: true };
 });
 
+/* só o cadastro, sem contrato nem cobrança: o acesso abre quando a administração dá a cortesia ou quando a pessoa assina */
+rota('POST', '/api/cadastro', async ({ b, req, res }) => {
+  if (!cobranca.aberta()) throw new Recusa(cobranca.FECHADA, 403, { fechada: true });
+  const nome = txt(b.nome), resp = txt(b.resp), email = txt(b.email).toLowerCase(), tel = txt(b.tel, 40), senha = exigirSenha(b.senha);
+  if (nome.length < 3) throw new Recusa('Informe o nome do condomínio.');
+  if (resp.split(' ').length < 2) throw new Recusa('Informe o nome completo do síndico.');
+  if (!emailOk(email)) throw new Recusa('E-mail inválido.');
+  if (!celular(tel)) throw new Recusa('Informe o celular com DDD.');
+  const torres = lerTorres(b.torres), id = novoId();
+  limitar('assinar:' + ipDe(req), 20, 60);
+  const hash = await embaralharSenha(senha);
+  const uid = await transacao(async c => {
+    await c.query('INSERT INTO clientes (id, tipo, nome, resp, email, tel, criado_em) VALUES (?,?,?,?,?,?,?)', [id, 'Condomínio direto', nome, resp, email, tel, agora()]);
+    const pid = await criarPredio(c, id, { ...b.predio, nome }, torres, { liberado: true });
+    return criarUsuario(c, { perfil: 'sindico', funcao: 'sindico', clienteId: id, predioId: pid, nome: resp, email, senha: hash });
+  });
+  await abrirSessao(uid, res);
+  await registrar(await uma('SELECT * FROM usuarios WHERE id = ?', [uid]), 'Fez o cadastro pelo site, sem assinatura');
+  return { ok: true };
+}, { publico: true, max: 3e6 });
+
 /* assinar pelo site: cria a conta e o pedido; depois chama a central */
 rota('POST', '/api/assinar', async ({ b, req, res }) => {
   if (!cobranca.aberta()) throw new Recusa(cobranca.FECHADA, 403, { fechada: true });
@@ -633,7 +654,7 @@ rota('GET', '/api/admin/cortesias', async ({ u }) => {
   soAdmin(u);
   const clientes = await Promise.all((await linhas('SELECT * FROM clientes WHERE removido_em IS NULL ORDER BY nome')).map(async c => {
     const torres = await cobranca.torresCobradas(c.id), car = montarCarrinho(torres, await cobranca.cortesiasAtivas(c.id)), p = await cobranca.assinaturaAtual(c.id), proxima = cobranca.proximaCobranca(p);
-    return { id: c.id, nome: c.nome, tipo: c.tipo, email: c.email, valor: car.valor, proxima, torres: torres.map((t, i) => ({ id: t.id, nome: t.nome, predio_id: t.predio_id, predio: t.predio, ...car.torres[i] })) };
+    return { id: c.id, nome: c.nome, resp: c.resp, tipo: c.tipo, email: c.email, tel: c.tel, criado_em: c.criado_em.slice(0, 10), esperando: !p && !c.aceite && !await cobranca.temAcesso(c.id) && !await uma('SELECT 1 AS s FROM cortesias WHERE cliente_id = ? LIMIT 1', [c.id]), valor: car.valor, proxima, torres: torres.map((t, i) => ({ id: t.id, nome: t.nome, predio_id: t.predio_id, predio: t.predio, ...car.torres[i] })) };
   }));
   const l = await linhas(`SELECT k.*, c.nome AS cliente, c.email, p.nome AS predio, t.nome AS torre FROM cortesias k JOIN clientes c ON c.id = k.cliente_id
     LEFT JOIN predios p ON p.id = k.predio_id LEFT JOIN torres t ON t.predio_id = k.predio_id AND t.id = k.torre_id WHERE c.removido_em IS NULL ORDER BY k.criado_em DESC`);
@@ -647,7 +668,11 @@ rota('POST', '/api/admin/cortesias', async ({ u, b }) => {
   if (!Number.isInteger(percentual) || percentual < 1 || percentual > 100) throw new Recusa('O desconto vai de 1 a 100, sem casas decimais.');
   if ((tid && !pid) || (pid && !await uma('SELECT 1 AS s FROM predios WHERE id = ? AND cliente_id = ? AND removido_em IS NULL', [pid, cli.id])) || (tid && !await uma('SELECT 1 AS s FROM torres WHERE predio_id = ? AND id = ?', [pid, tid]))) throw new Recusa('Prédio ou torre não encontrado neste cliente.', 404);
   const d = { id: novoId(), cliente_id: cli.id, predio_id: pid, torre_id: tid, percentual, inicio: hoje(), fim: lerPrazo(b), motivo: txt(b.motivo, 200), usuario_id: u.id, criado_em: agora() };
+  const tinha = await cobranca.temAcesso(cli.id);
   await cobranca.conceder(d, b.encerrar === true);
+  /* Quem estava esperando recebe o aviso de que já pode entrar. Se o e-mail falhar, a cortesia vale do mesmo jeito. */
+  if (!tinha && await cobranca.temAcesso(cli.id)) avisar(cli.id, 'cortesia:' + d.id, cli.email, 'Seu acesso ao Raio-X Predial foi liberado',
+    `Olá, ${cli.resp || cli.nome}.\n\nO acesso de ${cli.nome} ao Raio-X Predial foi liberado como cortesia${d.fim ? `, até ${d.fim.split('-').reverse().join('/')}` : ''}. Nada será cobrado${d.fim ? ' nesse período, e a assinatura não começa sozinha depois dele' : ''}.\n\nPara usar, entre com o seu e-mail e a sua senha em ${config.site}/#admin`).catch(e => console.error('aviso da cortesia', e.message));
   await registrar(u, `${percentual === 100 ? 'Isenção' : `Desconto de ${percentual}%`} para ${cli.nome}, ${d.fim ? 'até ' + d.fim.split('-').reverse().join('/') : 'sem prazo'}`, pid);
   return { ok: true };
 });

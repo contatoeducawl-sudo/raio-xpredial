@@ -29,6 +29,8 @@ Plataforma de manutenção predial: site, painel da administração e app do zel
 
 Em "Cortesias e descontos", a administração geral dá de 1% a 100% a um cliente, prédio ou torre, com prazo. A cortesia vale sobre o que sobra depois do desconto da segunda torre em diante; entre várias, vale a maior. Com 100% em todas as torres o cliente fica isento e usa a plataforma sem assinatura na central (se havia uma, ela é cancelada). O servidor confere de hora em hora e devolve o valor normal quando o prazo acaba.
 
+Quem vai usar com cortesia se cadastra em `#assinar-cadastro`, sem contrato nem cobrança (`POST /api/cadastro`), e aparece em "Esperando liberação". Um botão dá 2 meses de isenção e avisa o cliente por e-mail. No fim do prazo o acesso fecha até ele assinar.
+
 ## Relatórios e limpeza dos 12 meses
 
 Com o e-mail ligado, cada prédio liberado recebe toda segunda um PDF com o que foi registrado na semana anterior e, no começo do mês, um com tudo o que foi registrado no mês anterior, os dois com fotos (`servidor/relatorios.mjs`). Se o e-mail ficar parado, só a última semana é enviada depois; as outras já estão no relatório do mês. Quando as fotos pesam mais de 11 MB, ele sai em partes, uma por e-mail. Em janeiro sai também o relatório do ano, sem fotos. O mês de cada registro é o dia em que o servidor o recebeu pronto (`fch`); quem muda um registro pronto faz ele entrar no próximo relatório.

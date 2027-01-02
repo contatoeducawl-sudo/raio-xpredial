@@ -293,6 +293,21 @@ try {
     assert.equal((await dona.post(`/api/admin/cortesias/${(await ver('Cliente Isento', 100)).id}/encerrar`)).st, 200); assert.equal(await tem(m), false);
   });
 
+  await teste('extra. cadastro sem assinatura: espera a cortesia de 2 meses, usa sem cobrança e fecha no fim', async () => {
+    const antes = await nVendas(), p = new Pessoa(), dados = email => ({ nome: 'Condomínio Espera', resp: 'Lia Prado', email, tel: '11999990000', senha: 'Janela48291', torres: [torre(90)], predio: predio('X') });
+    for (const b of [{ resp: 'Lia' }, { email: 'x' }, { tel: '123' }, { senha: 'curta' }, { torres: [] }]) assert.ok((await new Pessoa().post('/api/cadastro', { ...dados('ruim@exemplo.com'), ...b })).st >= 400, JSON.stringify(b));
+    assert.equal((await p.post('/api/cadastro', dados('espera@exemplo.com'))).st, 200);
+    assert.equal((await new Pessoa().post('/api/cadastro', dados('espera@exemplo.com'))).st, 409);
+    const e = await p.get('/api/estado'); assert.equal(e.acesso, false); assert.equal(e.predios.length, 0); assert.equal((await p.get('/api/cartilha')).st, 402);
+    const esperando = async () => (await dona.get('/api/admin/cortesias')).clientes.filter(c => c.esperando).map(c => c.email);
+    assert.ok((await esperando()).includes('espera@exemplo.com')); assert.ok(!(await esperando()).includes('cortesia@exemplo.com'));
+    assert.equal((await p.post('/api/admin/cortesias', { cliente: e.sess.cid, percentual: 100, prazo: '2' })).st, 403);
+    assert.equal((await dona.post('/api/admin/cortesias', { cliente: e.sess.cid, percentual: 100, prazo: '2' })).st, 200);
+    assert.equal(await tem(p), true); assert.equal((await p.get('/api/estado')).predios.length, 1); assert.ok(!(await esperando()).includes('espera@exemplo.com'));
+    await db.query('UPDATE cortesias SET fim = CURDATE() - INTERVAL 2 DAY WHERE cliente_id = ?', [e.sess.cid]);
+    assert.equal(await tem(p), false); assert.ok((await p.get('/api/assinatura')).isencao_fim); assert.equal(await nVendas(), antes);
+  });
+
   await teste('extra. fim de contrato: 60 dias, avisos por e-mail, backup da administração e exclusão só do cliente certo', async () => {
     const cartas = []; let recusar = false;
     const smtp = net.createServer(s => { let dados = false, buf = '', m = null; s.on('error', () => {}); s.write('220 teste\r\n');
