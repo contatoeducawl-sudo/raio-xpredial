@@ -156,6 +156,38 @@ await teste('comandos de banco nos campos não têm efeito e nada derruba o serv
   await B.s.post(`/api/predios/${B.p}/alteracoes`, '{"mapas":{"vi":{"__proto__":{"perfil":"admin"}}},"valores":{"__proto__":{"perfil":"admin"}}}');
   assert.equal((await B.s.get('/api/admin/seguranca')).st, 403); assert.equal((await dona.get('/api/estado')).st, 200);
 });
+await teste('página do morador: última manutenção e quem fez, sem senha e sem dado a mais', async () => {
+  const x = new Pessoa(), tk = 'morador0morador0b', alt = (q, m) => q.s.post(`/api/predios/${B.p}/alteracoes`, m), pub = { tk, isp: true, reg: true, mes: false, docs: true };
+  assert.equal((await alt(B, { listas: { os: { ups: [
+    { id: 'm1', num: 'OS-9', titulo: 'Vazamento no apto 1502', sis: 's1', tipo: 'Corretiva', status: 'Concluída', concl: '2026-12-20', resp: 'Hidro Ltda', custo: 999, notas: 'segredo interno', rel: { tec: 'Hidro Ltda', prof: 'Fulano', fotos: [] } },
+    { id: 'm2', num: 'OS-8', titulo: 'Limpeza do poço', sis: 's1', tipo: 'Preventiva', status: 'Concluída', concl: '2026-12-10', resp: 'Zelador', rel: { tec: 'José da Silva' } }] } }, valores: { pub: { ...pub, on: false } } })).st, 200);
+  assert.equal((await x.get('/api/condomino/' + tk)).st, 404); assert.equal((await x.post(`/api/condomino/${tk}/reclamacao`, { desc: 'Porta com defeito', sis: 's1' })).st, 404);
+  await alt(B, { valores: { pub: { ...pub, on: true } } });
+  const r = await x.get('/api/condomino/' + tk);
+  assert.deepEqual(r.hist.slice(0, 2).map(h => [h.d, h.s, h.q]), [['2026-12-20', 'Vazamento no apto', 'Hidro Ltda'], ['2026-12-10', 'Limpeza do poço', 'Equipe do prédio (zelador)']]);
+  for (const s of ['1502', 'José', 'Fulano', 'segredo', '999', 'custo', 'chamados', '91234']) assert.ok(!r.texto.includes(s), s);
+  await alt(B, { valores: { pub: { ...pub, on: true, ult: false, rec: false } } });
+  const f = await x.get('/api/condomino/' + tk); assert.deepEqual(f.hist, []); assert.ok(!f.texto.includes('Hidro'));
+  assert.equal((await x.post(`/api/condomino/${tk}/reclamacao`, { desc: 'Porta com defeito', sis: 's1' })).st, 403);
+  await alt(B, { valores: { pub: { ...pub, on: true, ult: true, rec: true } } });
+});
+await teste('reclamação do morador: chega só à administração e não deixa passar lixo', async () => {
+  const tk = 'morador0morador0b', u = `/api/condomino/${tk}/reclamacao`, x = new Pessoa(), foto = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64');
+  const r = await x.post(u, { tipo: 'Risco de acidente', desc: 'Porta prendendo ' + XSS, sis: 's1', nome: 'Carla Moradora', unidade: 'Apto 77', contato: '11 98888-7777', fotos: [foto], status: 'Encerrado', prio: 'Baixa', autor: 'Síndico' });
+  assert.equal(r.st, 200, r.erro); assert.match(r.protocolo, /^[A-Z2-9]{6}$/);
+  const c = (await B.s.get('/api/estado')).predios[0].chamados.find(y => y.prot === r.protocolo);
+  assert.equal(c.status, 'Novo'); assert.equal(c.prio, 'Alta'); assert.equal(c.autor, 'Morador · Apto 77 · Carla Moradora'); assert.equal(c.contato, '11 98888-7777'); assert.equal(c.titulo, 'Risco de acidente: Elevadores');
+  assert.equal((await fetch(SITE + '/' + c.fotos[0])).status, 401); assert.equal((await fetch(SITE + '/' + c.fotos[0], { headers: { Cookie: B.s.c } })).status, 200);
+  const z = await B.z.get('/api/estado'); for (const s of ['Carla', '98888', 'Porta prendendo', r.protocolo]) assert.ok(!z.texto.includes(s), s);
+  assert.ok(!(await A.s.get('/api/estado')).texto.includes('Carla')); assert.ok(!(await x.get('/api/condomino/' + tk)).texto.includes('Carla'));
+  /* virou serviço: o zelador vê o problema, sem saber quem reclamou */
+  await B.s.post(`/api/predios/${B.p}/alteracoes`, { listas: { chamados: { ups: [{ ...c, status: 'Convertido em OS', os: 'o2' }] } } });
+  const z2 = await B.z.get('/api/estado'); assert.ok(z2.texto.includes('Porta prendendo')); for (const s of ['Carla', '98888', 'Apto 77']) assert.ok(!z2.texto.includes(s), s);
+  for (const b of [{}, { desc: 'x' }, { desc: 'sem lugar nenhum' }, { desc: { a: 1 }, sis: ['s1'], fotos: 'x', local: [1] }, { desc: 'foto falsa', sis: 's1', fotos: ['data:text/html;base64,AAAA'] }, { desc: 'foto falsa', sis: 's1', fotos: ['data:image/jpeg;base64,PHNjcmlwdD4='] }]) { const y = new Pessoa(), q = await y.post(u, b); assert.ok(q.st >= 400 && q.st < 500, JSON.stringify(b) + q.st); }
+  assert.equal((await new Pessoa().post(u, { desc: 'de outro site', sis: 's1' }, { Origin: 'https://mau.exemplo' })).st, 403);
+  const y = new Pessoa(); let st = 0; for (let i = 0; i < 11; i++) st = (await y.post(u, { desc: 'repetida demais', sis: 's1' })).st; assert.equal(st, 429);
+  const tot = JSON.parse((await um('SELECT dados FROM predios WHERE id = ?', [B.p])).dados).chamados.filter(k => k.mor).length; assert.equal(tot, 11);
+});
 await teste('envio de arquivo: só foto e PDF de verdade, e só quem é do prédio abre', async () => {
   const d = (t, b) => `data:${t};base64,${Buffer.from(b).toString('base64')}`;
   for (const x of [d('text/html', '<script>1</script>'), d('image/svg+xml', '<svg onload=1>'), d('image/png', '<script>1</script>'), d('application/pdf', 'MZ'), 'x', null, {}]) assert.equal((await A.s.post('/api/arquivos', { predio: A.p, dados: x })).st, 400);
@@ -208,6 +240,16 @@ await teste('sessão: trocar a senha derruba os outros aparelhos, e conta parada
   await db.query("UPDATE sessoes s JOIN usuarios u ON u.id = s.usuario_id SET s.vista_em = UTC_TIMESTAMP() - INTERVAL 13 HOUR WHERE u.perfil = 'admin' OR u.id = ?", [A.sid]);
   assert.equal((await dona.get('/api/versoes')).st, 401); assert.equal((await A.s.get('/api/versoes')).st, 200);
   const saiu = A.s.c; await A.s.post('/api/sair'); A.s.c = saiu; assert.equal((await A.s.get('/api/versoes')).st, 401);
+});
+await teste('atalhos do celular: cada um com a sua figurinha, e só o código público entra no endereço', async () => {
+  const x = new Pessoa(), tk = 'a1'.repeat(8);
+  for (const [k, q, fim] of [['administrador', '', ''], ['administrador', '?p=plataforma', '?p=plataforma'], ['zelador', '?p=plataforma', ''], ['morador', '?p=' + tk, '?p=' + tk], ['morador', '?p=' + encodeURIComponent(XSS), ''], ['morador', '', '']]) {
+    const r = await x.get(`/${k}${q}`); assert.equal(r.st, 200); assert.ok(r.texto.includes(`href="/atalho-${k}.webmanifest${fim}"`) && !r.texto.includes(XSS), k + q);
+    const m = await x.get(`/atalho-${k}.webmanifest${q}`); assert.equal(m.start_url, `/${k}${fim}`); assert.equal(m.scope, '/' + k);
+    for (const i of m.icons) assert.equal((await x.get(i.src)).st, 200, i.src);
+  }
+  const b = await x.get('/zelador/'); assert.equal(b.st, 302); assert.equal(b.cab.get('location'), '/zelador');
+  assert.equal((await x.get('/zeladores')).st, 404); assert.ok(!(await x.get('/')).texto.includes('webmanifest"'));
 });
 await teste('quem não entrou na conta não faz o servidor receber arquivos grandes', async () => {
   const st = await new Promise((s, n) => { const r = http.request({ host: '127.0.0.1', port: PORTA, path: '/api/arquivos', method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': 8e6 } }, x => { s(x.statusCode); r.destroy(); }); r.on('error', n); r.write('{'); });
