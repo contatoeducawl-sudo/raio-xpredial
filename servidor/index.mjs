@@ -72,11 +72,25 @@ const MIMES = { '.jpg': 'image/jpeg', '.png': 'image/png', '.js': 'text/javascri
 /* Programas que baixam sites inteiros e robôs que levam o conteúdo para treinar inteligência artificial. Quem se disfarça passa; os que se identificam ficam de fora. Buscadores e a prévia do link seguem liberados. */
 const COPIADORES = /httrack|webcopier|webcopy|sitesucker|teleport|webzip|webreaper|offline explorer|web ?downloader|webstripper|wget|scrapy|gptbot|claudebot|ccbot|bytespider|amazonbot|google-extended|perplexitybot|meta-externalagent|omgili|diffbot|imagesiftbot/i;
 const ROBOS = `User-agent: *\nDisallow: /api/\nDisallow: /vendor/\n\n${['HTTrack', 'WebCopier', 'SiteSucker', 'Teleport', 'WebZIP', 'Wget', 'Scrapy', 'GPTBot', 'ClaudeBot', 'CCBot', 'Bytespider', 'Amazonbot', 'Google-Extended', 'Applebot-Extended', 'PerplexityBot', 'meta-externalagent', 'Diffbot'].map(r => 'User-agent: ' + r).join('\n')}\nDisallow: /\n`;
+/* Atalhos na tela do celular. Cada endereço é a mesma página com nome, figurinha e manifesto próprios; o manifesto diz ao celular onde abrir. O p guarda só o código público do painel do morador (ou a entrada da dona). */
+const ATALHOS = { administrador: ['Raio-X Administrador', 'Raio-X Adm', '#0d2236'], zelador: ['Raio-X Zelador', 'Raio-X Zelador', '#ffe600'], morador: ['Raio-X Morador', 'Raio-X Morador', '#ffffff'] };
+const extraDoAtalho = (k, url) => { const v = url.searchParams.get('p') ?? ''; return (k === 'morador' && /^[a-z0-9]{16,40}$/.test(v)) || (k === 'administrador' && v === 'plataforma') ? '?p=' + v : ''; };
+const paginaDoAtalho = (k, x) => pagina.replace(/<title>[^<]*<\/title>/, `<title>${ATALHOS[k][0]}</title>`)
+  .replace('<link rel="apple-touch-icon" href="img/icon.png">', `<link rel="apple-touch-icon" href="/img/atalho-${k}-180.png"><link rel="manifest" href="/atalho-${k}.webmanifest${x}"><meta name="apple-mobile-web-app-title" content="${ATALHOS[k][1]}"><meta name="robots" content="noindex">`);
+const manifesto = (k, x) => JSON.stringify({ id: '/' + k, name: ATALHOS[k][0], short_name: ATALHOS[k][1], description: 'Atalho para o Raio-X Predial', lang: 'pt-BR', start_url: '/' + k + x, scope: '/' + k, display: 'standalone', background_color: ATALHOS[k][2], theme_color: '#0d2236',
+  icons: [['192', '192x192', 'any'], ['512', '512x512', 'any'], ['cheio', '512x512', 'maskable']].map(([a, sizes, purpose]) => ({ src: `/img/atalho-${k}-${a}.png`, sizes, type: 'image/png', purpose })) });
 async function estatico(req, res, url) {
   const p = url.pathname;
   if (p === '/robots.txt') return enviar(req, res, 200, ROBOS, 'text/plain; charset=utf-8', { 'Cache-Control': 'public, max-age=86400' });
   if (COPIADORES.test(req.headers['user-agent'] ?? '')) return enviar(req, res, 403, 'A cópia deste site não é autorizada.', 'text/plain; charset=utf-8');
   if (p === '/' || p === '/index.html') return enviar(req, res, 200, pagina, 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache' });
+  const at = /^\/(?:(administrador|zelador|morador)(\/?)|atalho-(administrador|zelador|morador)\.webmanifest)$/.exec(p);
+  if (at) {
+    const k = at[1] ?? at[3], x = extraDoAtalho(k, url);
+    if (at[3]) return enviar(req, res, 200, manifesto(k, x), 'application/manifest+json; charset=utf-8', { 'Cache-Control': 'no-cache' });
+    if (at[2]) { res.writeHead(302, { Location: '/' + k + x, 'Cache-Control': 'no-store' }); return res.end(); }
+    return enviar(req, res, 200, paginaDoAtalho(k, x), 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache' });
+  }
   if (p === '/exemplo-relatorio-assembleia.pdf') return enviar(req, res, 200, await readFile(path.join(RAIZ, p)), 'application/pdf', { 'Cache-Control': 'public, max-age=86400' });
   if (p === '/obrigado') { res.writeHead(302, { Location: '/#obrigado', 'Cache-Control': 'no-store' }); return res.end(); }
   if (/^\/(img|vendor)\/[\w-]+(\.[\w-]+)*\.(jpg|png|js|svg)$/.test(p)) {

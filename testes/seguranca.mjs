@@ -209,6 +209,16 @@ await teste('sessão: trocar a senha derruba os outros aparelhos, e conta parada
   assert.equal((await dona.get('/api/versoes')).st, 401); assert.equal((await A.s.get('/api/versoes')).st, 200);
   const saiu = A.s.c; await A.s.post('/api/sair'); A.s.c = saiu; assert.equal((await A.s.get('/api/versoes')).st, 401);
 });
+await teste('atalhos do celular: cada um com a sua figurinha, e só o código público entra no endereço', async () => {
+  const x = new Pessoa(), tk = 'a1'.repeat(8);
+  for (const [k, q, fim] of [['administrador', '', ''], ['administrador', '?p=plataforma', '?p=plataforma'], ['zelador', '?p=plataforma', ''], ['morador', '?p=' + tk, '?p=' + tk], ['morador', '?p=' + encodeURIComponent(XSS), ''], ['morador', '', '']]) {
+    const r = await x.get(`/${k}${q}`); assert.equal(r.st, 200); assert.ok(r.texto.includes(`href="/atalho-${k}.webmanifest${fim}"`) && !r.texto.includes(XSS), k + q);
+    const m = await x.get(`/atalho-${k}.webmanifest${q}`); assert.equal(m.start_url, `/${k}${fim}`); assert.equal(m.scope, '/' + k);
+    for (const i of m.icons) assert.equal((await x.get(i.src)).st, 200, i.src);
+  }
+  const b = await x.get('/zelador/'); assert.equal(b.st, 302); assert.equal(b.cab.get('location'), '/zelador');
+  assert.equal((await x.get('/zeladores')).st, 404); assert.ok(!(await x.get('/')).texto.includes('webmanifest"'));
+});
 await teste('quem não entrou na conta não faz o servidor receber arquivos grandes', async () => {
   const st = await new Promise((s, n) => { const r = http.request({ host: '127.0.0.1', port: PORTA, path: '/api/arquivos', method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': 8e6 } }, x => { s(x.statusCode); r.destroy(); }); r.on('error', n); r.write('{'); });
   assert.equal(st, 401);
