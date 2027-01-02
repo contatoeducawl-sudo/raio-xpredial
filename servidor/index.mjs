@@ -15,7 +15,7 @@ import { avisarPagamentos, diaDaExclusao, modelosDe, rotinaDeEncerramento } from
 import { arquivoDe, gerar, nomeDoPeriodo, periodoInteiro, reenviar, rotinaDeRelatorios, segundaDe } from './relatorios.mjs';
 import { avisar, conferirCorreio, mandar, mandarTeste, ligado as emailLigado } from './correio.mjs';
 import { DESCONTO_DEMAIS, DIAS_TESTE, FAIXAS, montarCarrinho } from './produtos.mjs';
-import { dadosIniciais, gravarAlteracoes, gravarTorres, lerJson, lerTorres, montarPredio, paraZelador, retratoPublico } from './predios.mjs';
+import { dadosIniciais, gravarAlteracoes, gravarReclamacao, gravarTorres, lerJson, lerReclamacao, lerTorres, montarPredio, paraZelador, recebeReclamacao, retratoPublico } from './predios.mjs';
 import { devolverPredio, DIAS_COPIA, fotosDoMes, listarCopias, mesesDeFotos, paraBaixar, prediosDaCopia, rotinaDeCopias } from './copias.mjs';
 import { guardarArquivo, lerArquivo, prepararPasta } from './arquivos.mjs';
 
@@ -210,11 +210,30 @@ const pub = { publico: true };
 rota('GET', '/api/estado', ({ u }) => { if (u) cobranca.conferirCliente(u.cliente_id).catch(e => console.error('conferência', e.message)); return estado(u); }, pub);
 rota('GET', '/api/versoes', async ({ u }) => { await exigirAcesso(u); return Object.fromEntries((await prediosDe(u)).map(p => [p.id, p.versao])); });
 rota('GET', '/api/divulgar', async () => (await linhas('SELECT nome, nome_site, logo FROM clientes WHERE divulgar = 1 AND removido_em IS NULL')).map(c => ({ nome: c.nome_site || c.nome, logo: c.logo ? 'api/logo/' + c.logo : '' })), pub);
-rota('GET', '/api/condomino/:tk', async ({ q }) => {
-  const p = await uma('SELECT * FROM predios WHERE token_publico = ? AND removido_em IS NULL', [q.tk]);
-  if (!p || !await cobranca.temAcesso(p.cliente_id)) throw new Recusa('Painel indisponível.', 404);
-  return retratoPublico(p);
-}, pub);
+const predioAberto = async tk => {
+  const p = await uma('SELECT * FROM predios WHERE token_publico = ? AND removido_em IS NULL', [tk]);
+  if (!p || !await cobranca.temAcesso(p.cliente_id)) throw new Recusa('Página indisponível.', 404);
+  return p;
+};
+rota('GET', '/api/condomino/:tk', async ({ q }) => retratoPublico(await predioAberto(q.tk)), pub);
+/* Reclamação pelo QR Code, sem senha. Limites: por endereço de internet (o prédio todo pode usar o mesmo wi-fi) e por prédio. */
+rota('POST', '/api/condomino/:tk/reclamacao', async ({ q, b, req }) => {
+  limitar('recl:' + ipDe(req), 10, 15);
+  const p = await predioAberto(q.tk);
+  if (!recebeReclamacao(p)) throw new Recusa('Este condomínio não recebe reclamações por aqui. Fale direto com a administração.', 403);
+  limitar('reclp:' + p.id, 60, 60);
+  const r = lerReclamacao(b), quem = { id: 'morador', nome: 'Morador (QR Code)', cliente_id: p.cliente_id }, fotos = [];
+  const envio = (Array.isArray(b.fotos) ? b.fotos : []).slice(0, 2);
+  for (const f of envio) if (typeof f !== 'string' || !f.startsWith('data:image/jpeg;base64,') || f.length > 6e5) throw new Recusa('Não foi possível usar esta foto. Tire outra ou envie sem foto.');
+  for (const f of envio) fotos.push('api/arquivos/' + await guardarArquivo(quem, p.cliente_id, p.id, f));
+  const cli = await clienteDe(p.cliente_id), prot = codigoPredio().slice(0, 6);
+  const { ch, nome, emails } = await gravarReclamacao(p.id, r, { id: novoId(), prot, fotos, administradora: cli.tipo === 'Administradora' ? cli.nome : '' });
+  await registrar({ ...quem, id: null }, `Reclamação ${prot} recebida pelo QR Code`, p.id);
+  /* O e-mail não leva o nome nem o contato do morador: isso fica só no painel. Endereço de site escrito por quem está de fora não vira link. */
+  const semLink = s => s.replace(/https?:\/\//gi, '');
+  for (const [i, para] of (emails?.length ? emails : emails ? [cli.email] : []).entries()) avisar(p.cliente_id, `reclamacao:${ch.id}:${i}`, para, `Reclamação de morador: ${nome}`, `Um morador do ${nome} enviou uma reclamação pelo QR Code.\n\n${semLink(ch.titulo)}\nLocal: ${semLink(ch.local)}\nNúmero: ${prot}\n\n${semLink(ch.desc)}\n\nAbrir o chamado: ${config.site}/#admin-chamados`).catch(e => console.error('aviso de reclamação', e.message));
+  return { protocolo: prot };
+}, { publico: true, max: 1.3e6 });
 
 /* E-mail para o dono da conta quando algo sensível acontece nela. Nunca segura nem derruba a entrada. */
 const quando = () => new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
