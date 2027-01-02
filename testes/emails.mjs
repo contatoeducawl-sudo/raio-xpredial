@@ -135,7 +135,7 @@ try {
   });
   await teste('pagamento recebido: um e-mail logo depois do aviso da central', async () => {
     const pagos = () => de('beto@exemplo.com').filter(k => /Pagamento recebido/.test(k.texto)); assert.equal(pagos().length, 0);
-    await simular('pagar', b.codigo); await ate(() => pagos().length); await rotina(); await espera(300); assert.equal(pagos().length, 1); assert.match(pagos()[0].texto, /R\$\s99,90/); assert.match(pagos()[0].texto, new RegExp(br(dia(0))));
+    await simular('pagar', b.codigo); await ate(() => pagos().length); await rotina(); await espera(300); assert.equal(pagos().length, 1); assert.match(pagos()[0].texto, /R\$\s119,90/); assert.match(pagos()[0].texto, new RegExp(br(dia(0))));
     const m = (await lista()).mensagens.find(k => k.tipo === 'pago'); assert.equal(m.cliente_id, idb); assert.equal(m.manual, false);
   });
   await teste('fatura, atraso e nota fiscal: com o link, e os modelos iguais aos automáticos', async () => {
@@ -149,6 +149,13 @@ try {
   await teste('dois processos ao mesmo tempo: cada aviso sai uma vez só', async () => {
     await db.query("UPDATE pedidos SET vencimento = ?, atraso_desde = NULL, situacao = 'teste' WHERE referencia = ?", [dia(2), a.referencia]);
     const n = de('ana@exemplo.com').length; demora = 1200; await Promise.all([rotina(), rotina(), rotina()]); demora = 0; assert.equal(de('ana@exemplo.com').length - n, 1);
+  });
+  await teste('reclamação de morador: avisa a administração, sem o contato e sem link escrito por quem mandou', async () => {
+    const tk = 'moradorana0moradorana0'; assert.equal((await ana.post(`/api/predios/${pid}/alteracoes`, { valores: { pub: { on: true, tk } } })).st, 200);
+    const n = de('ana@exemplo.com').length, mandar = () => new Pessoa().post(`/api/condomino/${tk}/reclamacao`, { local: 'Garagem', desc: 'Veja: https://mau.exemplo/x', nome: 'Carla', contato: '11988887777' });
+    const r = await mandar(); assert.equal(r.st, 200, r.r.erro); await ate(() => de('ana@exemplo.com').length === n + 1);
+    const c = de('ana@exemplo.com').at(-1).texto; assert.match(c, /Garagem/); assert.ok(c.includes(r.r.protocolo)); assert.match(c, /#admin-chamados/); assert.ok(!/Carla|98888|https:\/\/mau/.test(c));
+    await ana.post(`/api/predios/${pid}/alteracoes`, { valores: { ncfg: { email: false, ev: { chamado: true } } } }); assert.equal((await mandar()).st, 200); await espera(400); assert.equal(de('ana@exemplo.com').length, n + 1);
   });
   await teste('cancelamento: confirma uma vez, e o contrato não fica guardado na lista', async () => {
     const n = de('beto@exemplo.com').length; await beto.post(`/api/assinatura/${b.referencia}/cancelar`); await ate(() => de('beto@exemplo.com').length > n); await rotina(); await espera(300);

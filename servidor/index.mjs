@@ -15,7 +15,7 @@ import { avisarPagamentos, diaDaExclusao, modelosDe, rotinaDeEncerramento } from
 import { arquivoDe, gerar, nomeDoPeriodo, periodoInteiro, reenviar, rotinaDeRelatorios, segundaDe } from './relatorios.mjs';
 import { avisar, conferirCorreio, mandar, mandarTeste, ligado as emailLigado } from './correio.mjs';
 import { DESCONTO_DEMAIS, DIAS_TESTE, FAIXAS, montarCarrinho } from './produtos.mjs';
-import { dadosIniciais, gravarAlteracoes, gravarTorres, lerJson, lerTorres, montarPredio, paraZelador, retratoPublico } from './predios.mjs';
+import { dadosIniciais, gravarAlteracoes, gravarReclamacao, gravarTorres, lerJson, lerReclamacao, lerTorres, montarPredio, paraZelador, recebeReclamacao, retratoPublico } from './predios.mjs';
 import { devolverPredio, DIAS_COPIA, fotosDoMes, listarCopias, mesesDeFotos, paraBaixar, prediosDaCopia, rotinaDeCopias } from './copias.mjs';
 import { guardarArquivo, lerArquivo, prepararPasta } from './arquivos.mjs';
 
@@ -72,11 +72,25 @@ const MIMES = { '.jpg': 'image/jpeg', '.png': 'image/png', '.js': 'text/javascri
 /* Programas que baixam sites inteiros e robôs que levam o conteúdo para treinar inteligência artificial. Quem se disfarça passa; os que se identificam ficam de fora. Buscadores e a prévia do link seguem liberados. */
 const COPIADORES = /httrack|webcopier|webcopy|sitesucker|teleport|webzip|webreaper|offline explorer|web ?downloader|webstripper|wget|scrapy|gptbot|claudebot|ccbot|bytespider|amazonbot|google-extended|perplexitybot|meta-externalagent|omgili|diffbot|imagesiftbot/i;
 const ROBOS = `User-agent: *\nDisallow: /api/\nDisallow: /vendor/\n\n${['HTTrack', 'WebCopier', 'SiteSucker', 'Teleport', 'WebZIP', 'Wget', 'Scrapy', 'GPTBot', 'ClaudeBot', 'CCBot', 'Bytespider', 'Amazonbot', 'Google-Extended', 'Applebot-Extended', 'PerplexityBot', 'meta-externalagent', 'Diffbot'].map(r => 'User-agent: ' + r).join('\n')}\nDisallow: /\n`;
+/* Atalhos na tela do celular. Cada endereço é a mesma página com nome, figurinha e manifesto próprios; o manifesto diz ao celular onde abrir. O p guarda só o código público do painel do morador (ou a entrada da dona). */
+const ATALHOS = { administrador: ['Raio-X Administrador', 'Raio-X Adm', '#0d2236'], zelador: ['Raio-X Zelador', 'Raio-X Zelador', '#ffe600'], morador: ['Raio-X Morador', 'Raio-X Morador', '#ffffff'] };
+const extraDoAtalho = (k, url) => { const v = url.searchParams.get('p') ?? ''; return (k === 'morador' && /^[a-z0-9]{16,40}$/.test(v)) || (k === 'administrador' && v === 'plataforma') ? '?p=' + v : ''; };
+const paginaDoAtalho = (k, x) => pagina.replace(/<title>[^<]*<\/title>/, `<title>${ATALHOS[k][0]}</title>`)
+  .replace('<link rel="apple-touch-icon" href="img/icon.png">', `<link rel="apple-touch-icon" href="/img/atalho-${k}-180.png"><link rel="manifest" href="/atalho-${k}.webmanifest${x}"><meta name="apple-mobile-web-app-title" content="${ATALHOS[k][1]}"><meta name="robots" content="noindex">`);
+const manifesto = (k, x) => JSON.stringify({ id: '/' + k, name: ATALHOS[k][0], short_name: ATALHOS[k][1], description: 'Atalho para o Raio-X Predial', lang: 'pt-BR', start_url: '/' + k + x, scope: '/' + k, display: 'standalone', background_color: ATALHOS[k][2], theme_color: '#0d2236',
+  icons: [['192', '192x192', 'any'], ['512', '512x512', 'any'], ['cheio', '512x512', 'maskable']].map(([a, sizes, purpose]) => ({ src: `/img/atalho-${k}-${a}.png`, sizes, type: 'image/png', purpose })) });
 async function estatico(req, res, url) {
   const p = url.pathname;
   if (p === '/robots.txt') return enviar(req, res, 200, ROBOS, 'text/plain; charset=utf-8', { 'Cache-Control': 'public, max-age=86400' });
   if (COPIADORES.test(req.headers['user-agent'] ?? '')) return enviar(req, res, 403, 'A cópia deste site não é autorizada.', 'text/plain; charset=utf-8');
   if (p === '/' || p === '/index.html') return enviar(req, res, 200, pagina, 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache' });
+  const at = /^\/(?:(administrador|zelador|morador)(\/?)|atalho-(administrador|zelador|morador)\.webmanifest)$/.exec(p);
+  if (at) {
+    const k = at[1] ?? at[3], x = extraDoAtalho(k, url);
+    if (at[3]) return enviar(req, res, 200, manifesto(k, x), 'application/manifest+json; charset=utf-8', { 'Cache-Control': 'no-cache' });
+    if (at[2]) { res.writeHead(302, { Location: '/' + k + x, 'Cache-Control': 'no-store' }); return res.end(); }
+    return enviar(req, res, 200, paginaDoAtalho(k, x), 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache' });
+  }
   if (p === '/exemplo-relatorio-assembleia.pdf') return enviar(req, res, 200, await readFile(path.join(RAIZ, p)), 'application/pdf', { 'Cache-Control': 'public, max-age=86400' });
   if (p === '/obrigado') { res.writeHead(302, { Location: '/#obrigado', 'Cache-Control': 'no-store' }); return res.end(); }
   if (/^\/(img|vendor)\/[\w-]+(\.[\w-]+)*\.(jpg|png|js|svg)$/.test(p)) {
@@ -188,7 +202,7 @@ function montarAceite(cli, a, req) {
   if (!Number.isInteger(dia) || dia < 1 || dia > 28) throw new Recusa('Escolha o dia de vencimento, de 1 a 28.');
   if (end.length < 5) throw new Recusa('Informe o endereço do contratante.');
   const em = new Date().toISOString(), masc = `***.***.***-${cpf.slice(-2)}`;
-  return JSON.stringify({ nome, cpf: masc, cargo: txt(a.cargo, 80), email: cli.email, prazo: 1, ini: hoje(), fim: hoje(30), data: em, ver: '2.1', ua: txt(req.headers['user-agent'], 200),
+  return JSON.stringify({ nome, cpf: masc, cargo: txt(a.cargo, 80), email: cli.email, prazo: 1, ini: hoje(), fim: hoje(30), data: em, ver: '2.3', ua: txt(req.headers['user-agent'], 200),
     hash: createHash('sha256').update([contrato, termos, cli.id, nome, masc, em, dia, end].join('|')).digest('hex'), dia, end });
 }
 /* Depois da compra: completa o quadro-resumo com o que foi contratado e manda a cópia por e-mail. Vale o que estava combinado na hora do aceite, uma vez só. */
@@ -210,11 +224,30 @@ const pub = { publico: true };
 rota('GET', '/api/estado', ({ u }) => { if (u) cobranca.conferirCliente(u.cliente_id).catch(e => console.error('conferência', e.message)); return estado(u); }, pub);
 rota('GET', '/api/versoes', async ({ u }) => { await exigirAcesso(u); return Object.fromEntries((await prediosDe(u)).map(p => [p.id, p.versao])); });
 rota('GET', '/api/divulgar', async () => (await linhas('SELECT nome, nome_site, logo FROM clientes WHERE divulgar = 1 AND removido_em IS NULL')).map(c => ({ nome: c.nome_site || c.nome, logo: c.logo ? 'api/logo/' + c.logo : '' })), pub);
-rota('GET', '/api/condomino/:tk', async ({ q }) => {
-  const p = await uma('SELECT * FROM predios WHERE token_publico = ? AND removido_em IS NULL', [q.tk]);
-  if (!p || !await cobranca.temAcesso(p.cliente_id)) throw new Recusa('Painel indisponível.', 404);
-  return retratoPublico(p);
-}, pub);
+const predioAberto = async tk => {
+  const p = await uma('SELECT * FROM predios WHERE token_publico = ? AND removido_em IS NULL', [tk]);
+  if (!p || !await cobranca.temAcesso(p.cliente_id)) throw new Recusa('Página indisponível.', 404);
+  return p;
+};
+rota('GET', '/api/condomino/:tk', async ({ q }) => retratoPublico(await predioAberto(q.tk)), pub);
+/* Reclamação pelo QR Code, sem senha. Limites: por endereço de internet (o prédio todo pode usar o mesmo wi-fi) e por prédio. */
+rota('POST', '/api/condomino/:tk/reclamacao', async ({ q, b, req }) => {
+  limitar('recl:' + ipDe(req), 10, 15);
+  const p = await predioAberto(q.tk);
+  if (!recebeReclamacao(p)) throw new Recusa('Este condomínio não recebe reclamações por aqui. Fale direto com a administração.', 403);
+  limitar('reclp:' + p.id, 60, 60);
+  const r = lerReclamacao(b), quem = { id: 'morador', nome: 'Morador (QR Code)', cliente_id: p.cliente_id }, fotos = [];
+  const envio = (Array.isArray(b.fotos) ? b.fotos : []).slice(0, 2);
+  for (const f of envio) if (typeof f !== 'string' || !f.startsWith('data:image/jpeg;base64,') || f.length > 6e5) throw new Recusa('Não foi possível usar esta foto. Tire outra ou envie sem foto.');
+  for (const f of envio) fotos.push('api/arquivos/' + await guardarArquivo(quem, p.cliente_id, p.id, f));
+  const cli = await clienteDe(p.cliente_id), prot = codigoPredio().slice(0, 6);
+  const { ch, nome, emails } = await gravarReclamacao(p.id, r, { id: novoId(), prot, fotos, administradora: cli.tipo === 'Administradora' ? cli.nome : '' });
+  await registrar({ ...quem, id: null }, `Reclamação ${prot} recebida pelo QR Code`, p.id);
+  /* O e-mail não leva o nome nem o contato do morador: isso fica só no painel. Endereço de site escrito por quem está de fora não vira link. */
+  const semLink = s => s.replace(/https?:\/\//gi, '');
+  for (const [i, para] of (emails?.length ? emails : emails ? [cli.email] : []).entries()) avisar(p.cliente_id, `reclamacao:${ch.id}:${i}`, para, `Reclamação de morador: ${nome}`, `Um morador do ${nome} enviou uma reclamação pelo QR Code.\n\n${semLink(ch.titulo)}\nLocal: ${semLink(ch.local)}\nNúmero: ${prot}\n\n${semLink(ch.desc)}\n\nAbrir o chamado: ${config.site}/#admin-chamados`).catch(e => console.error('aviso de reclamação', e.message));
+  return { protocolo: prot };
+}, { publico: true, max: 1.3e6 });
 
 /* E-mail para o dono da conta quando algo sensível acontece nela. Nunca segura nem derruba a entrada. */
 const quando = () => new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
