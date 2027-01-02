@@ -106,6 +106,10 @@ try {
     await db.query("UPDATE usuarios SET criado_em = criado_em - INTERVAL 1 DAY WHERE email = 'ana@exemplo.com'");
     const p = new Pessoa(); await assert.rejects(assinar('ana@exemplo.com', p)); assert.equal(p.c, undefined);
   });
+  await teste('código por e-mail: o zelador com e-mail entra só com a senha', async () => {
+    const x = await ana.post(`/api/predios/${pid}/pessoas`, { nome: 'José', papel: 'zelador', senha: 'Escada7731', email: 'jose@exemplo.com' }); assert.equal(x.st, 200, x.r.erro);
+    assert.equal((await new Pessoa().post('/api/entrar', { perfil: 'zelador', email: 'jose@exemplo.com', senha: 'Escada7731' })).st, 200); assert.equal(de('jose@exemplo.com').length, 0);
+  });
   await teste('só a administração geral entra', async () => {
     for (const [p, st] of [[ana, 403], [new Pessoa(), 401]]) { assert.equal((await p.get('/api/admin/emails')).st, st); assert.equal((await p.get('/api/admin/emails/x')).st, st); assert.equal((await p.post('/api/admin/emails', carta())).st, st); assert.equal((await p.post('/api/admin/emails/relatorio', { chave: chave(), predio: pid, periodo: dia(0).slice(0, 7) })).st, st); }
     assert.equal(de('fulano@exemplo.com').length, 0);

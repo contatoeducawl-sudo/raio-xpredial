@@ -156,6 +156,20 @@ await teste('comandos de banco nos campos não têm efeito e nada derruba o serv
   await B.s.post(`/api/predios/${B.p}/alteracoes`, '{"mapas":{"vi":{"__proto__":{"perfil":"admin"}}},"valores":{"__proto__":{"perfil":"admin"}}}');
   assert.equal((await B.s.get('/api/admin/seguranca')).st, 403); assert.equal((await dona.get('/api/estado')).st, 200);
 });
+await teste('zelador entra pelo e-mail ou pelo código do prédio; o e-mail não aparece na tela de entrada', async () => {
+  const e = 'ze1@exemplo.com', entrar = b => new Pessoa().post('/api/entrar', { perfil: 'zelador', senha: 'Escada7731', ...b });
+  assert.equal((await entrar({ email: e })).st, 401);
+  for (const q of [A.z, B.s, B.a]) assert.ok([403, 404].includes((await q.post(`/api/pessoas/${A.zid}/email`, { email: 'mau@exemplo.com' })).st));
+  assert.equal((await A.s.post(`/api/pessoas/${A.zid}/email`, { email: 'nada' })).st, 400); assert.equal((await A.s.post(`/api/pessoas/${A.sid}/email`, { email: 'x@exemplo.com' })).st, 400);
+  assert.equal((await A.s.post(`/api/pessoas/${A.zid}/email`, { email: 'dona@exemplo.com' })).st, 409);
+  const l = await A.s.post(`/api/pessoas/${A.zid}/email`, { email: 'Ze1@Exemplo.com ' }); assert.equal(l.st, 200, l.erro); assert.equal(l.find(x => x.id === A.zid).email, e);
+  assert.equal((await entrar({ email: e })).st, 200); assert.equal((await entrar({ codigo: A.codigo, pessoa: A.zid })).st, 200);
+  assert.equal((await entrar({ email: e, senha: 'Errada7731' })).st, 401); assert.equal((await entrar({ email: e, perfil: 'sindico' })).st, 401);
+  assert.ok(!(await new Pessoa().post('/api/entrada/predio', { codigo: A.codigo })).texto.includes('@')); assert.ok(!(await A.z.get('/api/estado')).texto.includes('ze1@'));
+  assert.equal((await A.s.post(`/api/predios/${A.p}/pessoas`, { nome: 'Outro', papel: 'zelador', senha: 'Escada7731', email: e })).st, 409);
+  assert.equal((await A.s.post(`/api/predios/${A.p}/pessoas`, { nome: 'Outro', papel: 'sindico', senha: 'Escada7731', email: 's@exemplo.com' })).st, 400);
+  assert.equal((await A.s.post(`/api/pessoas/${A.zid}/email`, { email: '' })).st, 200); assert.equal((await entrar({ email: e })).st, 401); assert.equal((await entrar({ codigo: A.codigo, pessoa: A.zid })).st, 200);
+});
 await teste('página do morador: última manutenção e quem fez, sem senha e sem dado a mais', async () => {
   const x = new Pessoa(), tk = 'morador0morador0b', alt = (q, m) => q.s.post(`/api/predios/${B.p}/alteracoes`, m), pub = { tk, isp: true, reg: true, mes: false, docs: true };
   assert.equal((await alt(B, { listas: { os: { ups: [

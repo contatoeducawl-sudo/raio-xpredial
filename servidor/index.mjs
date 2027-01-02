@@ -126,7 +126,8 @@ async function cuidaDePessoas(u, predioId) {
 
 /* ---------- montagem do que a tela recebe ---------- */
 const ST = { teste: 'Teste', ativa: 'Ativa', paga: 'Ativa', atrasada: 'Em atraso', vencida: 'Em atraso', aguardando: 'Aguardando pagamento', cancelada: 'Cancelada' };
-const pessoasDe = async id => (await linhas("SELECT id, nome, funcao AS papel FROM usuarios WHERE predio_id = ? AND removido_em IS NULL ORDER BY perfil = 'zelador', criado_em", [id]));
+/* O e-mail só vai para quem cuida dos acessos. A tela de entrada, que é aberta, nunca o recebe. */
+const pessoasDe = async (id, comEmail = false) => (await linhas(`SELECT id, nome, funcao AS papel${comEmail ? ", IF(perfil = 'zelador', COALESCE(email, ''), '') AS email" : ''} FROM usuarios WHERE predio_id = ? AND removido_em IS NULL ORDER BY perfil = 'zelador', criado_em`, [id]));
 async function clienteParaTela(cli, completo) {
   const p = await cobranca.assinaturaAtual(cli.id), acesso = await cobranca.temAcesso(cli.id), isento = await cobranca.isento(cli.id);
   const st = isento ? (completo ? 'Isento' : 'Ativa') : p ? (acesso ? ST[p.situacao] ?? p.situacao : 'Suspensa') : 'Sem assinatura';
@@ -149,7 +150,7 @@ async function predioParaTela(u, p) {
   return telaDoPredio(u, p, s.st);
 }
 async function telaDoPredio(u, p, situacao) {
-  const b = await montarPredio(p, { pessoas: u.perfil === 'zelador' ? [] : await pessoasDe(p.id), situacao });
+  const b = await montarPredio(p, { pessoas: u.perfil === 'zelador' ? [] : await pessoasDe(p.id, true), situacao });
   return u.perfil === 'zelador' ? paraZelador(b) : b;
 }
 const prediosDe = u => u.perfil === 'admin' ? linhas('SELECT * FROM predios WHERE removido_em IS NULL ORDER BY criado_em')
@@ -475,13 +476,25 @@ rota('POST', '/api/predios/:id/remover', async ({ u, q }) => {
 rota('POST', '/api/registro', async ({ u, b }) => { limitar('reg:' + u.id, 300, 10); if (b.predio) await predioDe(u, b.predio); await registrar(u, txt(b.acao, 300), b.predio || null); return { ok: true }; });
 
 /* pessoas */
+/* O zelador pode entrar pelo e-mail dele ou pelo código do prédio. O e-mail é opcional. */
+const emailDoZelador = (perfil, v) => {
+  const e = txt(v).toLowerCase();
+  if (!e) return null;
+  if (perfil !== 'zelador') throw new Recusa('O e-mail de entrada aqui é só para o zelador e a equipe dele.');
+  if (!emailOk(e)) throw new Recusa('E-mail inválido.');
+  return e;
+};
+const EMAIL_EM_USO = 'Este e-mail já é usado em outro acesso. Use outro ou deixe em branco.';
 rota('POST', '/api/predios/:id/pessoas', async ({ u, q, b }) => {
   const p = await cuidaDePessoas(u, q.id), funcao = String(b.papel), nome = txt(b.nome);
   if (!Object.hasOwn(FUNCOES, funcao)) throw new Recusa('Escolha a função.');
   if (!nome) throw new Recusa('Informe o nome.');
-  await criarUsuario(pool, { perfil: FUNCOES[funcao], funcao, clienteId: p.cliente_id, predioId: p.id, nome, senha: await embaralharSenha(exigirSenha(b.senha)) });
+  const email = emailDoZelador(FUNCOES[funcao], b.email);
+  if (email) limitar('email:' + u.id, 30, 15);
+  try { await criarUsuario(pool, { perfil: FUNCOES[funcao], funcao, clienteId: p.cliente_id, predioId: p.id, nome, email, senha: await embaralharSenha(exigirSenha(b.senha)) }); }
+  catch (e) { if (e.extra?.existe) throw new Recusa(EMAIL_EM_USO, 409); throw e; }
   await registrar(u, 'Acesso criado para ' + nome, p.id);
-  return pessoasDe(p.id);
+  return pessoasDe(p.id, true);
 });
 const pessoaDe = async (u, id) => {
   const x = await uma('SELECT * FROM usuarios WHERE id = ? AND predio_id IS NOT NULL AND removido_em IS NULL', [id]);
@@ -489,6 +502,16 @@ const pessoaDe = async (u, id) => {
   await cuidaDePessoas(u, x.predio_id);
   return x;
 };
+rota('POST', '/api/pessoas/:id/email', async ({ u, q, b }) => {
+  const x = await pessoaDe(u, q.id);
+  if (x.perfil !== 'zelador') throw new Recusa('O e-mail de entrada aqui é só para o zelador e a equipe dele.');
+  limitar('email:' + u.id, 30, 15);
+  const email = emailDoZelador(x.perfil, b.email);
+  try { await pool.query('UPDATE usuarios SET email = ? WHERE id = ?', [email, x.id]); }
+  catch (e) { if (e.code === 'ER_DUP_ENTRY') throw new Recusa(EMAIL_EM_USO, 409); throw e; }
+  await registrar(u, `${email ? 'Mudou' : 'Tirou'} o e-mail de entrada de ${x.nome}`, x.predio_id);
+  return pessoasDe(x.predio_id, true);
+});
 rota('POST', '/api/pessoas/:id/senha', async ({ u, q, b }) => {
   const x = await pessoaDe(u, q.id);
   /* Quem perdeu o celular pede uma senha nova a quem cuida dos acessos: a segunda etapa sai junto e a pessoa liga de novo. */
@@ -502,7 +525,7 @@ rota('POST', '/api/pessoas/:id/remover', async ({ u, q }) => {
   if (x.id === u.id) throw new Recusa('Você não pode remover o próprio acesso.');
   await pool.query('UPDATE usuarios SET removido_em = ?, email = NULL WHERE id = ?', [agora(), x.id]);
   await pool.query('DELETE FROM sessoes WHERE usuario_id = ?', [x.id]);
-  await registrar(u, 'Removeu o acesso de ' + x.nome, x.predio_id); return pessoasDe(x.predio_id);
+  await registrar(u, 'Removeu o acesso de ' + x.nome, x.predio_id); return pessoasDe(x.predio_id, true);
 });
 
 /* arquivos */
