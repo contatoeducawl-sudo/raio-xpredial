@@ -359,6 +359,7 @@ rota('POST', '/api/assinar', async ({ b, req, res }) => {
   if (!emailOk(email)) throw new Recusa('E-mail inválido.');
   if (!celular(tel)) throw new Recusa('Informe o celular com DDD.');
   if (!documentoOk(b.documento)) throw new Recusa('CPF ou CNPJ inválido. Confira os números.', 422);
+  const endereco = cobranca.lerEndereco(b);
   const torres = lerTorres(b.torres), cli = { id: novoId(), nome, email, tel, tipo: 'Condomínio direto' };
   const aceite = montarAceite(cli, { ...b.aceite, nome: resp, cargo: 'Síndico' }, req);
   limitar('assinar:' + ipDe(req), 20, 60);
@@ -383,7 +384,7 @@ rota('POST', '/api/assinar', async ({ b, req, res }) => {
   await abrirSessao(u.id, res);
   zerarLimite(`login:${email}:${ipDe(req)}`);
   try {
-    const p = await cobranca.comprar({ usuario: u, cliente, documento: b.documento, forma: b.forma, chave: b.chave });
+    const p = await cobranca.comprar({ usuario: u, cliente, documento: b.documento, endereco, forma: b.forma, chave: b.chave });
     await registrar(u, 'Nova assinatura pelo site'); await fecharContrato(cliente.id, p, b.documento);
     return { conta: true, assinatura: cobranca.retratoPedido(p) };
   } catch (e) { if (e instanceof Recusa) e.extra = { ...e.extra, conta: true }; throw e; }
@@ -394,13 +395,14 @@ rota('GET', '/api/assinatura', async ({ u }) => assinaturaParaTela(await exigirR
 rota('POST', '/api/assinatura/comprar', async ({ u, b, req }) => {
   const cli = await exigirResponsavel(u);
   if (!cobranca.aberta()) throw new Recusa(cobranca.FECHADA, 403, { fechada: true });
+  const endereco = cobranca.lerEndereco(b);
   if (!celular(cli.tel)) {
     const tel = txt(b.tel, 40);
     if (!celular(tel)) throw new Recusa('Informe o celular com DDD de quem paga.', 400, { celular: true });
     await pool.query('UPDATE clientes SET tel = ? WHERE id = ?', [tel, cli.id]); cli.tel = tel;
   }
   if (!cli.aceite) { cli.aceite = montarAceite(cli, b.aceite, req); await pool.query('UPDATE clientes SET aceite = ? WHERE id = ?', [cli.aceite, cli.id]); }
-  const p = await cobranca.comprar({ usuario: u, cliente: cli, documento: b.documento, forma: b.forma, chave: b.chave });
+  const p = await cobranca.comprar({ usuario: u, cliente: cli, documento: b.documento, endereco, forma: b.forma, chave: b.chave });
   await registrar(u, 'Assinou a plataforma'); await fecharContrato(cli.id, p, b.documento);
   return cobranca.retratoPedido(p);
 });
