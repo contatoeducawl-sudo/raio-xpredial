@@ -168,7 +168,8 @@ try {
     const [p, r] = await assinar('antigo@exemplo.com', { documento: cnpj(11) });
     await simular('pagar', r.assinatura.codigo);
     assert.equal((await p.post(`/api/assinatura/${r.assinatura.referencia}/cancelar`)).acesso, true);
-    const novo = await p.post('/api/assinatura/comprar', { chave: randomBytes(20).toString('hex'), documento: cnpj(11), forma: 'PIX' });
+    const semNumero = await p.post('/api/assinatura/comprar', { chave: randomBytes(20).toString('hex'), documento: cnpj(11), cep: '17605-310', numero: ' ', forma: 'PIX' }); assert.equal(semNumero.st, 400); assert.match(semNumero.erro, /CEP/);
+    const novo = await p.post('/api/assinatura/comprar', { chave: randomBytes(20).toString('hex'), documento: cnpj(11), cep: '17605-310', numero: '88', forma: 'PIX' });
     assert.equal(novo.st, 200, novo.erro); assert.notEqual(novo.codigo, r.assinatura.codigo); assert.equal(novo.situacao, 'aguardando');
     await p.post(`/api/assinatura/${novo.referencia}/cancelar`); assert.equal(await tem(p), true);
   });
