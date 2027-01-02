@@ -12,6 +12,7 @@ import { codigosReserva, conferirSegundaEtapa, novoSegredo, passoDoCodigo, SEM_D
 import { conferirCodigo, pedeCodigo, pedirCodigo } from './codigo-email.mjs';
 import * as cobranca from './cobranca.mjs';
 import { avisarPagamentos, diaDaExclusao, modelosDe, rotinaDeEncerramento } from './encerramento.mjs';
+import { cartilhaPara } from './cartilha.mjs';
 import { arquivoDe, gerar, nomeDoPeriodo, periodoInteiro, reenviar, rotinaDeRelatorios, segundaDe } from './relatorios.mjs';
 import { avisar, conferirCorreio, mandar, mandarTeste, ligado as emailLigado } from './correio.mjs';
 import { DESCONTO_DEMAIS, DIAS_TESTE, FAIXAS, montarCarrinho } from './produtos.mjs';
@@ -449,6 +450,15 @@ rota('GET', '/api/predios/:id/relatorio/:periodo', async ({ u, q, url, req, res 
   const de = u.perfil === 'admin' ? 'WL Educação' : u.perfil === 'adm' ? (await clienteDe(u.cliente_id)).nome : p.nome, quem = u.nome && u.nome !== de ? `${u.nome} (${de})` : de;
   const { pdfs } = await gerar(p, q.periodo, `baixado por ${quem}`), n = Math.min(pdfs.length, Math.max(1, Math.trunc(Number(url.searchParams.get('parte'))) || 1));
   enviar(req, res, 200, pdfs[n - 1], 'application/pdf', { 'Cache-Control': 'private, no-store', 'X-Partes': String(pdfs.length), 'Content-Disposition': `attachment; filename="${arquivoDe(p, q.periodo, n - 1, pdfs.length)}"` });
+});
+/* Cartilha de configuração: quem usa o painel, com acesso em dia (o teste grátis conta), e a administração do site. */
+rota('GET', '/api/cartilha', async ({ u, req, res }) => {
+  if (u.perfil === 'zelador') throw new Recusa('A cartilha é da administração.', 403);
+  await exigirAcesso(u);
+  limitar('cartilha:' + u.id, 10, 60);
+  const nome = u.nome || (u.cliente_id && (await clienteDe(u.cliente_id))?.nome) || 'WL Educação';
+  const pdf = await cartilhaPara({ id: u.id, nome, cortesia: u.perfil !== 'admin' && await cobranca.isento(u.cliente_id) });
+  enviar(req, res, 200, pdf, 'application/pdf', { 'Cache-Control': 'private, no-store', 'Content-Disposition': 'attachment; filename="cartilha-raio-x-predial.pdf"' });
 });
 rota('GET', '/api/meus-predios', async ({ u }) => { await exigirResponsavel(u); return (await prediosDe(u)).map(p => p.id); });
 rota('POST', '/api/predios', async ({ u, b }) => {

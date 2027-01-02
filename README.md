@@ -63,3 +63,7 @@ A página é enxugada ao ligar (sem comentários, nomes internos trocados) e, ab
 ## Testes
 
 Com um MySQL ou MariaDB local: `DB_USER=... DB_SENHA=... npm test`. `npm run test:copias` confere as cópias de segurança (bancos `raiox_teste_cop` e `raiox_teste_cop2`). `npm run test:emails` confere a tela "E-mails" e os avisos de cobrança (banco `raiox_teste_email`); os quatro testes podem rodar ao mesmo tempo. O banco `raiox_teste` é apagado e recriado a cada vez. `npm run test:seguranca` tenta invadir uma cópia local (banco `raiox_teste_seg`); nunca aponte para o endereço real.
+
+## Cartilha de configuração
+
+O PDF `servidor/cartilha.pdf` é só de quem tem acesso em dia (o teste grátis conta) e **não fica neste repositório, que é público**. Antes de montar um pacote para a Hostinger, coloque o arquivo nessa pasta; sem ele, o site avisa no registro ao iniciar e a cartilha não baixa. `GET /api/cartilha` entrega o arquivo com o nome de quem baixou na lateral das páginas (`servidor/cartilha.mjs`).

@@ -19,6 +19,7 @@
   "dependencies": {
     "mysql2": "^3.11.0",
     "nodemailer": "^11.4.1",
+    "pdf-lib": "^1.17.1",
     "terser": "^5.51.4"
   }
 }

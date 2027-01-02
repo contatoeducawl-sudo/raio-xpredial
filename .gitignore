@@ -2,3 +2,5 @@ node_modules/
 .env
 *.log
 arquivos/
+# a cartilha é só de assinante e este repositório é público
+servidor/cartilha.pdf
