@@ -188,7 +188,7 @@ function montarAceite(cli, a, req) {
   if (!Number.isInteger(dia) || dia < 1 || dia > 28) throw new Recusa('Escolha o dia de vencimento, de 1 a 28.');
   if (end.length < 5) throw new Recusa('Informe o endereço do contratante.');
   const em = new Date().toISOString(), masc = `***.***.***-${cpf.slice(-2)}`;
-  return JSON.stringify({ nome, cpf: masc, cargo: txt(a.cargo, 80), email: cli.email, prazo: 1, ini: hoje(), fim: hoje(30), data: em, ver: '2.2', ua: txt(req.headers['user-agent'], 200),
+  return JSON.stringify({ nome, cpf: masc, cargo: txt(a.cargo, 80), email: cli.email, prazo: 1, ini: hoje(), fim: hoje(30), data: em, ver: '2.3', ua: txt(req.headers['user-agent'], 200),
     hash: createHash('sha256').update([contrato, termos, cli.id, nome, masc, em, dia, end].join('|')).digest('hex'), dia, end });
 }
 /* Depois da compra: completa o quadro-resumo com o que foi contratado e manda a cópia por e-mail. Vale o que estava combinado na hora do aceite, uma vez só. */
