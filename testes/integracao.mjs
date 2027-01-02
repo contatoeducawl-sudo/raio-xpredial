@@ -68,7 +68,7 @@ try {
   const dona = new Pessoa(); assert.equal((await dona.post('/api/entrar', { perfil: 'admin', email: 'dona@exemplo.com', senha: 'Varanda90417' })).st, 200);
 
   await teste('0. ligação: produtos enviados, ping e aviso de teste', async () => {
-    assert.deepEqual((await chamarCentral('GET', '/api/v1/produtos')).produtos.map(p => [p.codigo, p.valor, p.ciclo, p.dias_teste]), [['torre-100', 99.9, 'MONTHLY', 7], ['torre-200', 149.9, 'MONTHLY', 7], ['torre-201', 199.9, 'MONTHLY', 7]]);
+    assert.deepEqual((await chamarCentral('GET', '/api/v1/produtos')).produtos.map(p => [p.codigo, p.valor, p.ciclo, p.dias_teste]), [['torre-100', 119.9, 'MONTHLY', 7], ['torre-200', 199.9, 'MONTHLY', 7], ['torre-201', 249.9, 'MONTHLY', 7]]);
     assert.equal((await dona.get('/api/admin/ligacao')).cobranca_pronta, true);
     assert.equal((await chamarCentral('POST', '/_teste/aviso', {})).site_respondeu, 200);
   });
@@ -79,7 +79,7 @@ try {
     assert.equal(await tem(a0), true);
     // sem teste grátis (o mesmo CNPJ já usou): só entra depois de pagar
     const [p, r] = await assinar('ana2@exemplo.com', { documento: cnpj(1), torres: [torre(100), torre(101, 'Torre B')] });
-    assert.equal(r.st, 200); assert.equal(r.assinatura.situacao, 'aguardando'); assert.equal(r.assinatura.valor, 229.82);
+    assert.equal(r.st, 200); assert.equal(r.assinatura.situacao, 'aguardando'); assert.equal(r.assinatura.valor, 295.82);
     assert.equal(await tem(p), false); assert.equal((await p.get('/api/estado')).predios.length, 0);
     const v = await simular('pagar', r.assinatura.codigo); assert.equal(v.site_respondeu, 200);
     assert.equal(await tem(p), true); assert.equal((await p.get('/api/estado')).predios.length, 1);
@@ -102,8 +102,8 @@ try {
 
   await teste('4. preço ou produto trocado no navegador não muda o valor', async () => {
     const [, r] = await assinar('esperto@exemplo.com', { documento: cnpj(4), valor: 1, desconto: 100, itens: [{ produto: 'torre-100', quantidade: 1 }], torres: [{ ...torre(350), valor: 1, produto: 'torre-100' }] });
-    assert.equal(r.assinatura.valor, 199.9); assert.deepEqual(r.assinatura.itens, [{ produto: 'torre-201', quantidade: 1 }]);
-    assert.equal((await chamarCentral('GET', '/api/v1/vendas/' + r.assinatura.codigo)).valor, 199.9);
+    assert.equal(r.assinatura.valor, 249.9); assert.deepEqual(r.assinatura.itens, [{ produto: 'torre-201', quantidade: 1 }]);
+    assert.equal((await chamarCentral('GET', '/api/v1/vendas/' + r.assinatura.codigo)).valor, 249.9);
   });
 
   await teste('5. aviso com assinatura errada: 401 e nada liberado', async () => {
@@ -195,10 +195,10 @@ try {
   await teste('13. torre a mais e torre a menos mudam o valor da cobrança', async () => {
     const p = (await ana.get('/api/estado')).predios[0], valor = async () => (await chamarCentral('GET', '/api/v1/vendas/' + venda.codigo)).valor;
     const tres = [...p.tw, torre(300, 'Torre C')]; const r = await ana.post(`/api/predios/${p.id}/torres`, { torres: tres }); assert.equal(r.st, 200, r.erro);
-    assert.equal(await valor(), 399.74); assert.equal((await ana.get('/api/assinatura')).atual.valor, 399.74); // 199,90 + 80% de (149,90 + 99,90)
-    await ana.post(`/api/predios/${p.id}/torres`, { torres: p.tw.slice(0, 1) }); assert.equal(await valor(), 99.9);
-    // uma torre de 199,90 e duas de 99,90: a maior paga cheio, as outras têm 20%
-    await ana.post(`/api/predios/${p.id}/torres`, { torres: [100, 300, 100].map((u, i) => torre(u, 'T' + i)) }); assert.equal(await valor(), 359.74);
+    assert.equal(await valor(), 505.74); assert.equal((await ana.get('/api/assinatura')).atual.valor, 505.74); // 249,90 + 80% de (199,90 + 119,90)
+    await ana.post(`/api/predios/${p.id}/torres`, { torres: p.tw.slice(0, 1) }); assert.equal(await valor(), 119.9);
+    // uma torre de 249,90 e duas de 119,90: a maior paga cheio, as outras têm 20%
+    await ana.post(`/api/predios/${p.id}/torres`, { torres: [100, 300, 100].map((u, i) => torre(u, 'T' + i)) }); assert.equal(await valor(), 441.74);
     assert.equal((await ana.post(`/api/predios/${p.id}/torres`, { torres: [] })).st, 400);
   });
 
@@ -227,7 +227,7 @@ try {
     const A = cadastro('x@exemplo.com').aceite; for (const m of [{ ok: false }, { dia: 0 }, { dia: 29 }, { dia: 'x' }, { end: '' }]) assert.equal((await assinar('contrato@exemplo.com', { documento: cnpj(70), aceite: { ...A, ...m } }))[1].st, 400, JSON.stringify(m));
     const [p, r] = await assinar('contrato@exemplo.com', { documento: cnpj(70), torres: [torre(90), torre(150, 'Torre B')] }); assert.equal(r.st, 200, r.erro);
     assert.equal(r.assinatura.vencimento.slice(8), '10'); // a primeira mensalidade cai no dia escolhido
-    const e = await p.get('/api/estado'), a = e.clientes[0].aceite; assert.equal(a.ver, '2.1'); assert.match(a.hash, /^[0-9a-f]{64}$/); assert.equal(a.q.valor, 229.82); assert.equal(a.q.dia, 10); assert.deepEqual(a.q.torres.map(t => t.unid), [90, 150]); assert.ok(a.q.teste && a.q.venc);
+    const e = await p.get('/api/estado'), a = e.clientes[0].aceite; assert.equal(a.ver, '2.2'); assert.match(a.hash, /^[0-9a-f]{64}$/); assert.equal(a.q.valor, 295.82); assert.equal(a.q.dia, 10); assert.deepEqual(a.q.torres.map(t => t.unid), [90, 150]); assert.ok(a.q.teste && a.q.venc);
     await p.post(`/api/predios/${e.predios[0].id}/torres`, { torres: [torre(90)] }); assert.equal((await p.get('/api/estado')).clientes[0].aceite.q.torres.length, 2); // mudar depois não altera o contrato aceito
   });
 
@@ -244,18 +244,18 @@ try {
     for (const i of [1, 2]) assert.equal((await dona.post('/api/predios', { cliente: c.id, predio: predio('Prédio ' + i), torres: [torre(90)] })).st, 200);
     const m = new Pessoa(); assert.equal((await m.post('/api/entrar', { perfil: 'adm', email: 'carteira@exemplo.com', senha: 'Carteira123' })).st, 200); assert.equal(await tem(m), false);
     const semCel = await m.post('/api/assinatura/comprar', { chave: randomBytes(20).toString('hex'), documento: CPF2, forma: 'BOLETO', aceite: { nome: 'Marina Lima', cpf: CPF, cargo: 'Sócia', ok: true, dia: 5, end: 'Av. Exemplo, 1' } }); assert.equal(semCel.st, 400); assert.match(semCel.erro, /celular com DDD/);
-    const a = await m.post('/api/assinatura/comprar', { tel: '(11) 98888-7777', chave: randomBytes(20).toString('hex'), documento: CPF2, forma: 'BOLETO', aceite: { nome: 'Marina Lima', cpf: CPF, cargo: 'Sócia', ok: true, dia: 5, end: 'Av. Exemplo, 1' } }); assert.equal(a.st, 200, a.erro); assert.equal(a.valor, 179.82);
+    const a = await m.post('/api/assinatura/comprar', { tel: '(11) 98888-7777', chave: randomBytes(20).toString('hex'), documento: CPF2, forma: 'BOLETO', aceite: { nome: 'Marina Lima', cpf: CPF, cargo: 'Sócia', ok: true, dia: 5, end: 'Av. Exemplo, 1' } }); assert.equal(a.st, 200, a.erro); assert.equal(a.valor, 215.82);
     assert.equal(a.vencimento.slice(8), '05');
-    const novo = await m.post('/api/predios', { predio: predio('Prédio 3'), torres: [torre(150)] }); assert.equal(novo.st, 200, novo.erro); assert.equal((await m.get('/api/assinatura')).atual.valor, 179.82);
+    const novo = await m.post('/api/predios', { predio: predio('Prédio 3'), torres: [torre(150)] }); assert.equal(novo.st, 200, novo.erro); assert.equal((await m.get('/api/assinatura')).atual.valor, 215.82);
     assert.equal((await m.post(`/api/predios/${novo.id}/liberar`)).st, 403); assert.equal((await dona.post(`/api/predios/${novo.id}/liberar`)).st, 200);
-    assert.equal((await m.get('/api/assinatura')).atual.valor, 309.74);
+    assert.equal((await m.get('/api/assinatura')).atual.valor, 391.74);
   });
 
   await teste('extra. cortesias: desconto e isenção, só pela administração, com prazo que acaba sozinho', async () => {
     const dar = b => dona.post('/api/admin/cortesias', { prazo: '3', ...b }), ver = async (cliente, percentual) => (await dona.get('/api/admin/cortesias')).cortesias.find(k => k.cliente === cliente && k.percentual === percentual), CL = 'Condomínio cortesia';
     const naCentral = async cod => (await chamarCentral('GET', '/api/v1/vendas/' + cod));
     const [p, r] = await assinar('cortesia@exemplo.com', { documento: cnpj(40), torres: [torre(150), torre(150, 'Torre B')] }), cod = r.assinatura.codigo;
-    const { cid } = (await p.get('/api/estado')).sess, pr = (await p.get('/api/estado')).predios[0]; assert.equal((await naCentral(cod)).valor, 269.82);
+    const { cid } = (await p.get('/api/estado')).sess, pr = (await p.get('/api/estado')).predios[0]; assert.equal((await naCentral(cod)).valor, 359.82);
     // só a administração, e só com dados válidos
     assert.equal((await p.post('/api/admin/cortesias', { cliente: cid, percentual: 100, prazo: '1' })).st, 403); assert.equal((await p.get('/api/admin/cortesias')).st, 403); assert.equal((await new Pessoa().get('/api/admin/cortesias')).st, 401);
     for (const b of [{ percentual: 0 }, { percentual: 101 }, { percentual: 10.5 }, { percentual: 50, prazo: '5' }, { percentual: 50, prazo: 'data', fim: '2020-01-01' }, { percentual: 50, prazo: 'data', fim: '2099-02-31' }]) assert.equal((await dar({ cliente: cid, ...b })).st, 400, JSON.stringify(b));
@@ -265,25 +265,25 @@ try {
     // prazo que acaba antes da próxima cobrança não teria efeito
     assert.equal((await dar({ cliente: cid, percentual: 50, prazo: 'data', fim: new Date().toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' }) })).st, 409);
     // 50% sobre o que sobra depois dos 20% da segunda torre; a maior cortesia vale, sem somar
-    assert.equal((await dar({ cliente: cid, percentual: 50 })).st, 200); assert.equal((await naCentral(cod)).valor, 134.91); const meia = await ver(CL, 50);
-    assert.equal((await dar({ cliente: cid, percentual: 75, predio: pr.id, torre: pr.tw[1].id })).st, 200); assert.equal((await naCentral(cod)).valor, 104.93); const b75 = await ver(CL, 75);
-    const a = await p.get('/api/assinatura'); assert.equal(a.atual.valor, 104.93); assert.equal(a.carrinho.desconto_demais, 29.98); assert.equal(a.carrinho.cortesia, 164.89); assert.ok(!JSON.stringify(a).includes('motivo'));
+    assert.equal((await dar({ cliente: cid, percentual: 50 })).st, 200); assert.equal((await naCentral(cod)).valor, 179.91); const meia = await ver(CL, 50);
+    assert.equal((await dar({ cliente: cid, percentual: 75, predio: pr.id, torre: pr.tw[1].id })).st, 200); assert.equal((await naCentral(cod)).valor, 139.93); const b75 = await ver(CL, 75);
+    const a = await p.get('/api/assinatura'); assert.equal(a.atual.valor, 139.93); assert.equal(a.carrinho.desconto_demais, 39.98); assert.equal(a.carrinho.cortesia, 219.89); assert.ok(!JSON.stringify(a).includes('motivo'));
     // a cortesia acompanha a mudança de torres
-    await p.post(`/api/predios/${pr.id}/torres`, { torres: [...pr.tw, torre(90, 'Torre C')] }); assert.equal((await naCentral(cod)).valor, 144.89);
+    await p.post(`/api/predios/${pr.id}/torres`, { torres: [...pr.tw, torre(90, 'Torre C')] }); assert.equal((await naCentral(cod)).valor, 187.89);
     await p.post(`/api/predios/${pr.id}/torres`, { torres: pr.tw });
-    assert.equal((await dona.post(`/api/admin/cortesias/${b75.id}/encerrar`)).st, 200); assert.equal((await naCentral(cod)).valor, 134.91);
+    assert.equal((await dona.post(`/api/admin/cortesias/${b75.id}/encerrar`)).st, 200); assert.equal((await naCentral(cod)).valor, 179.91);
     // o prazo acaba: a rotina do servidor devolve o valor normal
     await db.query('UPDATE cortesias SET fim = CURDATE() - INTERVAL 2 DAY WHERE id = ?', [meia.id]);
     Object.assign(process.env, { SITE_URL: 'https://raio-xpredial.com.br', CENTRAL_URL: CENTRAL, CENTRAL_CHAVE: CHAVE, CENTRAL_SEGREDO: SEGREDO, SEGREDO_SITE: 'x'.repeat(40), DB_HOST, DB_PORT, DB_USER, DB_SENHA, DB_NAME: BANCO });
     const { acertarCortesias } = await import('../servidor/cobranca.mjs'), { pool } = await import('../servidor/banco.mjs');
     await acertarCortesias(); await pool.end();
-    assert.equal((await naCentral(cod)).valor, 269.82); assert.equal((await p.get('/api/assinatura')).atual.valor, 269.82); assert.equal((await ver(CL, 50)).st, 'terminada');
+    assert.equal((await naCentral(cod)).valor, 359.82); assert.equal((await p.get('/api/assinatura')).atual.valor, 359.82); assert.equal((await ver(CL, 50)).st, 'terminada');
     // isenção com assinatura em andamento: avisa antes, depois cancela a cobrança e mantém o acesso
     const av = await dar({ cliente: cid, percentual: 100 }); assert.equal(av.st, 409); assert.equal(av.encerra, true); assert.equal((await naCentral(cod)).situacao, 'teste');
     assert.equal((await dar({ cliente: cid, percentual: 100, encerrar: true })).st, 200); assert.equal((await naCentral(cod)).situacao, 'cancelada'); assert.equal(await tem(p), true); assert.equal((await p.get('/api/assinatura')).isento, true);
     const compra = () => p.post('/api/assinatura/comprar', { chave: randomBytes(20).toString('hex'), documento: cnpj(40), forma: 'PIX' }); assert.equal((await compra()).st, 409);
     await db.query('UPDATE cortesias SET fim = CURDATE() - INTERVAL 2 DAY WHERE id = ?', [(await ver(CL, 100)).id]);
-    assert.equal(await tem(p), false); assert.ok((await p.get('/api/assinatura')).isencao_fim); assert.equal((await compra()).valor, 269.82);
+    assert.equal(await tem(p), false); assert.ok((await p.get('/api/assinatura')).isencao_fim); assert.equal((await compra()).valor, 359.82);
     // isenção de quem nunca assinou, só de uma torre: a torre nova não pode derrubar o acesso
     const c = await dona.post('/api/admin/clientes', { tipo: 'Administradora', nome: 'Cliente Isento', resp: 'Rui', email: 'isento@exemplo.com', tel: '1133334444', senha: 'Carteira123' }), m = new Pessoa();
     const x = await dona.post('/api/predios', { cliente: c.id, predio: predio('Prédio isento'), torres: [torre(90)] }); await m.post('/api/entrar', { perfil: 'adm', email: 'isento@exemplo.com', senha: 'Carteira123' }); assert.equal(await tem(m), false);

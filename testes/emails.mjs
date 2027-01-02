@@ -135,7 +135,7 @@ try {
   });
   await teste('pagamento recebido: um e-mail logo depois do aviso da central', async () => {
     const pagos = () => de('beto@exemplo.com').filter(k => /Pagamento recebido/.test(k.texto)); assert.equal(pagos().length, 0);
-    await simular('pagar', b.codigo); await ate(() => pagos().length); await rotina(); await espera(300); assert.equal(pagos().length, 1); assert.match(pagos()[0].texto, /R\$\s99,90/); assert.match(pagos()[0].texto, new RegExp(br(dia(0))));
+    await simular('pagar', b.codigo); await ate(() => pagos().length); await rotina(); await espera(300); assert.equal(pagos().length, 1); assert.match(pagos()[0].texto, /R\$\s119,90/); assert.match(pagos()[0].texto, new RegExp(br(dia(0))));
     const m = (await lista()).mensagens.find(k => k.tipo === 'pago'); assert.equal(m.cliente_id, idb); assert.equal(m.manual, false);
   });
   await teste('fatura, atraso e nota fiscal: com o link, e os modelos iguais aos automáticos', async () => {
