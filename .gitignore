@@ -4,3 +4,4 @@ node_modules/
 arquivos/
 # a cartilha é só de assinante e este repositório é público
 servidor/cartilha.pdf
+cartilha*.gz

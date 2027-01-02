@@ -12,7 +12,7 @@ import { codigosReserva, conferirSegundaEtapa, novoSegredo, passoDoCodigo, SEM_D
 import { conferirCodigo, pedeCodigo, pedirCodigo } from './codigo-email.mjs';
 import * as cobranca from './cobranca.mjs';
 import { avisarPagamentos, diaDaExclusao, modelosDe, rotinaDeEncerramento } from './encerramento.mjs';
-import { cartilhaPara } from './cartilha.mjs';
+import { cartilhaPara, conteudo, receber, usarPasta } from './cartilha.mjs';
 import { arquivoDe, gerar, nomeDoPeriodo, periodoInteiro, reenviar, rotinaDeRelatorios, segundaDe } from './relatorios.mjs';
 import { avisar, conferirCorreio, mandar, mandarTeste, ligado as emailLigado } from './correio.mjs';
 import { DESCONTO_DEMAIS, DIAS_TESTE, FAIXAS, montarCarrinho } from './produtos.mjs';
@@ -454,9 +454,16 @@ rota('GET', '/api/predios/:id/relatorio/:periodo', async ({ u, q, url, req, res 
   enviar(req, res, 200, pdfs[n - 1], 'application/pdf', { 'Cache-Control': 'private, no-store', 'X-Partes': String(pdfs.length), 'Content-Disposition': `attachment; filename="${arquivoDe(p, q.periodo, n - 1, pdfs.length)}"` });
 });
 /* Cartilha de configuração: quem usa o painel, com acesso em dia (o teste grátis conta), e a administração do site. */
-rota('GET', '/api/cartilha', async ({ u, req, res }) => {
+usarPasta(config.arquivos);
+async function aCartilha(u) {
   if (u.perfil === 'zelador') throw new Recusa('A cartilha é da administração.', 403);
   await exigirAcesso(u);
+  const c = await conteudo(); if (!c) throw new Recusa('A cartilha volta em instantes.', 503); return c;
+}
+rota('GET', '/api/cartilha/texto', async ({ u }) => ({ html: (await aCartilha(u)).html }));
+rota('GET', '/api/cartilha/img/:nome', async ({ u, q, req, res }) => { const b = (await aCartilha(u)).img.get(q.nome); if (!b) throw new Recusa('Imagem não encontrada.', 404); enviar(req, res, 200, b, 'image/webp', { 'Cache-Control': 'private, max-age=3600' }); });
+rota('GET', '/api/cartilha', async ({ u, req, res }) => {
+  await aCartilha(u);
   limitar('cartilha:' + u.id, 10, 60);
   const nome = u.nome || (u.cliente_id && (await clienteDe(u.cliente_id))?.nome) || 'WL Educação';
   const pdf = await cartilhaPara({ id: u.id, nome, cortesia: u.perfil !== 'admin' && await cobranca.isento(u.cliente_id) });
@@ -776,6 +783,11 @@ async function atender(req, res) {
   if (url.pathname === '/api/avisos-central') {
     if (req.method !== 'POST') return enviar(req, res, 405, '', 'text/plain');
     return enviar(req, res, await receberAviso(await lerCorpo(req, 1e6), req.headers), '', 'text/plain');
+  }
+  /* O conteúdo da cartilha chega aqui uma vez só; veja servidor/cartilha.mjs. */
+  if (url.pathname === '/api/cartilha-arquivo' && req.method === 'POST') {
+    limitar('carta:' + ipDe(req), 6, 60); const st = await receber(req); if (st !== 200) res.setHeader('Connection', 'close');
+    return enviar(req, res, st, { ok: st === 200 });
   }
   if (!url.pathname.startsWith('/api/')) return ['GET', 'HEAD'].includes(req.method) ? estatico(req, res, url) : enviar(req, res, 405, '', 'text/plain');
   const r = rotas.find(x => x.metodo === req.method && x.re.test(url.pathname));
