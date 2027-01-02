@@ -1710,7 +1710,7 @@ function libForm(id){const b=S.b.find(x=>x.id===id);const c=CLI().find(x=>x.id==
   setTimeout(()=>toast(cart?`${b.nome} liberado. O cliente paga por carteira: revise o valor da carteira em Editar cliente.`:`${b.nome} liberado. ${n?'Mensalidade lançada no Financeiro.':'Mensalidade já existia no Financeiro.'}`),300)},`<p class="mut">${esc(cliN(b.cid))} · ${esc(b.aptos||'—')} apartamentos · cadastrado em ${br(b.criado)}. Ao liberar, o prédio passa a "Ativa" e a mensalidade entra no Financeiro.</p>`)}
 
 /* ---------- VENDA DIRETA: PREÇO POR TORRE, ASSINATURA E BLOQUEIO ---------- */
-const PRT=SRV?SRV.faixas:[[100,99.9,'Até 100 unidades'],[200,149.9,'De 101 a 200 unidades'],[1e9,199.9,'Acima de 200 unidades']];
+const PRT=SRV?SRV.faixas:[[100,119.9,'Até 100 unidades'],[200,199.9,'De 101 a 200 unidades'],[1e9,249.9,'Acima de 200 unidades']];
 const ptw=u=>PRT.find(x=>(+u||1)<=x[0]);
 const PRZ={mensal:[1,0,'Mensal, sem fidelidade'],semestral:[6,0,'Semestral'],anual:[12,0,'Anual']};
 /* a torre de maior valor paga o preço cheio; da segunda em diante, desconto. Valores em centavos. */
